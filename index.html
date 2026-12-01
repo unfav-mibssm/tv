@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TV Cast Remote</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
+    .card { background: #151c2c; padding: 24px; border-radius: 16px; width: 100%; max-width: 420px; border: 1px solid #263147; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+    h2 { margin: 0 0 20px; text-align: center; font-size: 22px; color: #38bdf8; }
+    label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+    input[type="text"], input[type="number"], input[type="url"] {
+      width: 100%; padding: 12px; margin-bottom: 16px; border-radius: 10px;
+      border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px;
+    }
+    input[type="file"] { width: 100%; margin-bottom: 18px; color: #cbd5e1; font-size: 14px; }
+    button {
+      width: 100%; padding: 14px; background: #2563eb; color: #fff; border: none;
+      border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+    #status { margin-top: 14px; text-align: center; font-size: 14px; color: #34d399; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Send Video to TV</h2>
+
+    <label>TV Pairing Code *</label>
+    <input type="number" id="code" placeholder="4-digit code shown on TV" />
+
+    <label>Video Name (Optional)</label>
+    <input type="text" id="title" placeholder="e.g. Inception 1080p" />
+
+    <label>Direct Video Link (MP4 / MKV) *</label>
+    <input type="url" id="videoUrl" placeholder="https://example.com/movie.mkv" />
+
+    <label>Subtitle File (.srt) (Optional)</label>
+    <input type="file" id="srtFile" accept=".srt,.vtt" />
+
+    <button onclick="sendToTV()">Send to TV Inbox</button>
+    <div id="status"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+    import { getDatabase, ref, push, set } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyByaPryFVXFbjVPqT6EBnZMSI7DLilMgFQ",
+      authDomain: "tvappmibsam.firebaseapp.com",
+      databaseURL: "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tvappmibsam",
+      storageBucket: "tvappmibsam.firebasestorage.app",
+      messagingSenderId: "243543060438",
+      appId: "1:243543060438:web:68df003ac36511cec8fe77"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    window.sendToTV = async () => {
+      const code = document.getElementById("code").value.trim();
+      const url = document.getElementById("videoUrl").value.trim();
+      let title = document.getElementById("title").value.trim();
+      const fileInput = document.getElementById("srtFile");
+      const status = document.getElementById("status");
+
+      if (!code || !url) {
+        status.style.color = "#f87171";
+        status.innerText = "Enter both the TV Code and Video Link.";
+        return;
+      }
+
+      if (!title) {
+        try {
+          title = decodeURIComponent(url.split("/").pop().split("?")[0]) || "Untitled Video";
+        } catch {
+          title = "Untitled Video";
+        }
+      }
+
+      let srtText = "";
+      if (fileInput.files.length > 0) {
+        srtText = await fileInput.files[0].text();
+      }
+
+      status.style.color = "#38bdf8";
+      status.innerText = "Sending to TV...";
+
+      const newVideoRef = push(ref(db, `rooms/${code}/videos`));
+      await set(newVideoRef, {
+        title: title,
+        url: url,
+        srt: srtText,
+        timestamp: Date.now()
+      });
+
+      status.style.color = "#34d399";
+      status.innerText = "Added to TV list!";
+      document.getElementById("videoUrl").value = "";
+      document.getElementById("title").value = "";
+      fileInput.value = "";
+    };
+  </script>
+</body>
+</html>
