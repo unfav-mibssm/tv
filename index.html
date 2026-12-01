@@ -1,108 +1,355 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TV Cast Remote</title>
-  <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
-    .card { background: #151c2c; padding: 24px; border-radius: 16px; width: 100%; max-width: 420px; border: 1px solid #263147; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
-    h2 { margin: 0 0 20px; text-align: center; font-size: 22px; color: #38bdf8; }
-    label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
-    input[type="text"], input[type="number"], input[type="url"] {
-      width: 100%; padding: 12px; margin-bottom: 16px; border-radius: 10px;
-      border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px;
-    }
-    input[type="file"] { width: 100%; margin-bottom: 18px; color: #cbd5e1; font-size: 14px; }
-    button {
-      width: 100%; padding: 14px; background: #2563eb; color: #fff; border: none;
-      border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer;
-    }
-    button:active { transform: scale(0.98); }
-    #status { margin-top: 14px; text-align: center; font-size: 14px; color: #34d399; min-height: 20px; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0f" />
+<title>TV Cast</title>
+<style>
+  :root {
+    --bg: #0b0b0f;
+    --card: rgba(255,255,255,0.05);
+    --border: rgba(255,255,255,0.10);
+    --text: #f5f5f7;
+    --muted: #9a9aa5;
+    --accent: #ff8800;
+    --accent2: #ffb347;
+    --ok: #34d399;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    display: flex; justify-content: center;
+    background-image:
+      radial-gradient(600px 300px at 15% -10%, rgba(255,136,0,0.22), transparent 70%),
+      radial-gradient(500px 300px at 100% 0%, rgba(255,179,71,0.10), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  .wrap { width: 100%; max-width: 440px; }
+
+  header { display: flex; align-items: center; gap: 12px; margin: 8px 4px 22px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 13px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center;
+    box-shadow: 0 8px 24px rgba(255,136,0,0.35);
+  }
+  .logo svg { width: 24px; height: 24px; fill: #1a1000; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: 0.2px; }
+  header p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 20px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  }
+
+  .field { margin-bottom: 18px; }
+  label { display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px; }
+  label .opt { text-transform: none; letter-spacing: 0; font-weight: 500; opacity: 0.7; }
+
+  input[type="text"], input[type="url"], input[type="tel"] {
+    width: 100%; padding: 14px 14px; border-radius: 12px;
+    border: 1px solid var(--border); background: rgba(0,0,0,0.35);
+    color: var(--text); font-size: 16px; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input::placeholder { color: #5d5d68; }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,136,0,0.18); }
+
+  .code-input {
+    text-align: center; font-size: 34px !important; font-weight: 800;
+    letter-spacing: 14px; padding-left: 26px !important; color: var(--accent);
+  }
+
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; }
+  .ghost {
+    flex: none; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.06); color: var(--text); font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .ghost:active { background: rgba(255,255,255,0.12); }
+
+  .file {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
+    border: 1px dashed rgba(255,255,255,0.22); background: rgba(0,0,0,0.25); cursor: pointer;
+    color: var(--muted); font-size: 14px;
+  }
+  .file.has { border-style: solid; border-color: var(--accent); color: var(--text); }
+  .file svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+  .file span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .x { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 0;
+    background: rgba(255,255,255,0.12); color: #fff; font-size: 15px; cursor: pointer; display: none; }
+  .file.has .x { display: block; }
+  input[type="file"] { display: none; }
+
+  .send {
+    width: 100%; margin-top: 4px; padding: 16px; border: 0; border-radius: 14px;
+    font-size: 17px; font-weight: 800; letter-spacing: 0.3px; cursor: pointer;
+    color: #1a1000; background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 10px 28px rgba(255,136,0,0.35);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    transition: transform .08s, opacity .2s;
+  }
+  .send:active { transform: scale(0.98); }
+  .send:disabled { opacity: 0.7; cursor: default; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(26,16,0,0.3);
+    border-top-color: #1a1000; animation: sp .7s linear infinite; display: none; }
+  .loading .spin { display: block; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .recent { margin-top: 22px; }
+  .recent h3 { font-size: 12px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted);
+    margin: 0 4px 10px; font-weight: 700; display: flex; justify-content: space-between; }
+  .recent h3 button { background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; font-weight: 700; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px;
+    border-radius: 14px; background: var(--card); border: 1px solid var(--border); cursor: pointer; }
+  .item:active { background: rgba(255,255,255,0.09); }
+  .item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .item .t { flex: 1; min-width: 0; }
+  .item .t b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .t small { color: var(--muted); font-size: 12px; }
+  .item .re { color: var(--accent); font-size: 12px; font-weight: 700; flex: none; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
+    padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 600;
+    background: #1c1c24; border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+    transition: all .25s; max-width: calc(100% - 32px); text-align: center;
+  }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  .toast.ok { color: var(--ok); }
+  .toast.err { color: var(--err); }
+
+  footer { text-align: center; color: #55555f; font-size: 12px; margin-top: 22px; }
+</style>
 </head>
 <body>
-  <div class="card">
-    <h2>Send Video to TV</h2>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12zM10 8v6l5-3-5-3z"/></svg></div>
+    <div>
+      <h1>TV Cast</h1>
+      <p>Send any video link to your TV</p>
+    </div>
+  </header>
 
-    <label>TV Pairing Code *</label>
-    <input type="number" id="code" placeholder="4-digit code shown on TV" />
+  <div class="card" id="card">
+    <div class="field">
+      <label>TV code</label>
+      <input class="code-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" id="code" placeholder="0000" autocomplete="off" />
+    </div>
 
-    <label>Video Name (Optional)</label>
-    <input type="text" id="title" placeholder="e.g. Inception 1080p" />
+    <div class="field">
+      <label>Video link</label>
+      <div class="row">
+        <input type="url" id="videoUrl" placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <button class="ghost" type="button" id="pasteBtn">Paste</button>
+      </div>
+    </div>
 
-    <label>Direct Video Link (MP4 / MKV) *</label>
-    <input type="url" id="videoUrl" placeholder="https://example.com/movie.mkv" />
+    <div class="field">
+      <label>Title <span class="opt">optional</span></label>
+      <input type="text" id="title" placeholder="Auto from link if empty" />
+    </div>
 
-    <label>Subtitle File (.srt) (Optional)</label>
-    <input type="file" id="srtFile" accept=".srt,.vtt" />
+    <div class="field">
+      <label>Subtitles <span class="opt">optional .srt</span></label>
+      <label class="file" id="fileBox" style="text-transform:none;letter-spacing:0;font-weight:500;margin:0">
+        <svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z"/></svg>
+        <span id="fileName">Choose subtitle file</span>
+        <button type="button" class="x" id="fileClear">&times;</button>
+        <input type="file" id="srtFile" accept=".srt,.vtt" />
+      </label>
+    </div>
 
-    <button onclick="sendToTV()">Send to TV Inbox</button>
-    <div id="status"></div>
+    <button class="send" id="sendBtn" type="button">
+      <span class="spin"></span><span id="sendText">Send to TV</span>
+    </button>
   </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
-    import { getDatabase, ref, push, set } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
+  <div class="recent" id="recent" style="display:none">
+    <h3><span>Recently sent</span><button id="clearRecent" type="button">Clear</button></h3>
+    <div id="recentList"></div>
+  </div>
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyByaPryFVXFbjVPqT6EBnZMSI7DLilMgFQ",
-      authDomain: "tvappmibsam.firebaseapp.com",
-      databaseURL: "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "tvappmibsam",
-      storageBucket: "tvappmibsam.firebasestorage.app",
-      messagingSenderId: "243543060438",
-      appId: "1:243543060438:web:68df003ac36511cec8fe77"
-    };
+  <footer>Open the TV app and enter the code shown on screen</footer>
+</div>
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
+<div class="toast" id="toast"></div>
 
-    window.sendToTV = async () => {
-      const code = document.getElementById("code").value.trim();
-      const url = document.getElementById("videoUrl").value.trim();
-      let title = document.getElementById("title").value.trim();
-      const fileInput = document.getElementById("srtFile");
-      const status = document.getElementById("status");
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+  import { getDatabase, ref, push, set } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
 
-      if (!code || !url) {
-        status.style.color = "#f87171";
-        status.innerText = "Enter both the TV Code and Video Link.";
-        return;
-      }
+  const firebaseConfig = {
+    apiKey: "AIzaSyByaPryFVXFbjVPqT6EBnZMSI7DLilMgFQ",
+    authDomain: "tvappmibsam.firebaseapp.com",
+    databaseURL: "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "tvappmibsam",
+    storageBucket: "tvappmibsam.firebasestorage.app",
+    messagingSenderId: "243543060438",
+    appId: "1:243543060438:web:68df003ac36511cec8fe77"
+  };
 
-      if (!title) {
-        try {
-          title = decodeURIComponent(url.split("/").pop().split("?")[0]) || "Untitled Video";
-        } catch {
-          title = "Untitled Video";
-        }
-      }
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
 
-      let srtText = "";
-      if (fileInput.files.length > 0) {
-        srtText = await fileInput.files[0].text();
-      }
+  const $ = (id) => document.getElementById(id);
+  const codeEl = $("code"), urlEl = $("videoUrl"), titleEl = $("title");
+  const fileEl = $("srtFile"), fileBox = $("fileBox"), fileName = $("fileName");
+  const sendBtn = $("sendBtn"), sendText = $("sendText"), card = $("card");
 
-      status.style.color = "#38bdf8";
-      status.innerText = "Sending to TV...";
+  // ---- storage helpers (safe if blocked) ----
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  };
 
-      const newVideoRef = push(ref(db, `rooms/${code}/videos`));
-      await set(newVideoRef, {
-        title: title,
-        url: url,
-        srt: srtText,
-        timestamp: Date.now()
+  codeEl.value = store.get("tvcast_code", "");
+
+  // ---- toast ----
+  let toastTimer;
+  function toast(msg, type = "ok") {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show " + type;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = "toast " + type), 2600);
+  }
+
+  // ---- code input: digits only ----
+  codeEl.addEventListener("input", () => {
+    codeEl.value = codeEl.value.replace(/\D/g, "").slice(0, 4);
+    if (codeEl.value.length === 4) store.set("tvcast_code", codeEl.value);
+    if (codeEl.value.length === 4 && !urlEl.value) urlEl.focus();
+  });
+
+  // ---- paste button ----
+  $("pasteBtn").addEventListener("click", async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) { urlEl.value = text; toast("Link pasted"); }
+      else toast("Clipboard is empty", "err");
+    } catch {
+      urlEl.focus();
+      toast("Long-press the box and choose Paste", "err");
+    }
+  });
+
+  // ---- subtitle file ----
+  fileEl.addEventListener("change", () => {
+    if (fileEl.files.length) {
+      fileName.textContent = fileEl.files[0].name;
+      fileBox.classList.add("has");
+    }
+  });
+  $("fileClear").addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    fileEl.value = "";
+    fileName.textContent = "Choose subtitle file";
+    fileBox.classList.remove("has");
+  });
+
+  // ---- recent list ----
+  function loadRecent() {
+    try { return JSON.parse(store.get("tvcast_recent", "[]")); } catch { return []; }
+  }
+  function renderRecent() {
+    const list = loadRecent();
+    const box = $("recentList");
+    $("recent").style.display = list.length ? "block" : "none";
+    box.innerHTML = "";
+    list.forEach((it) => {
+      const d = document.createElement("div");
+      d.className = "item";
+      const host = (() => { try { return new URL(it.url).host; } catch { return it.url; } })();
+      d.innerHTML = '<span class="dot"></span><div class="t"><b></b><small></small></div><span class="re">REUSE</span>';
+      d.querySelector("b").textContent = it.title;
+      d.querySelector("small").textContent = host;
+      d.addEventListener("click", () => {
+        urlEl.value = it.url;
+        titleEl.value = it.title;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        toast("Filled from history");
       });
+      box.appendChild(d);
+    });
+  }
+  $("clearRecent").addEventListener("click", () => { store.set("tvcast_recent", "[]"); renderRecent(); });
+  function addRecent(title, url) {
+    const list = loadRecent().filter((x) => x.url !== url);
+    list.unshift({ title, url });
+    store.set("tvcast_recent", JSON.stringify(list.slice(0, 6)));
+    renderRecent();
+  }
+  renderRecent();
 
-      status.style.color = "#34d399";
-      status.innerText = "Added to TV list!";
-      document.getElementById("videoUrl").value = "";
-      document.getElementById("title").value = "";
-      fileInput.value = "";
-    };
-  </script>
+  // ---- helpers ----
+  function guessTitle(url) {
+    try {
+      const seg = decodeURIComponent(url.split("?")[0].split("/").filter(Boolean).pop() || "");
+      return seg || "Untitled Video";
+    } catch { return "Untitled Video"; }
+  }
+  function validUrl(u) {
+    try { const x = new URL(u); return x.protocol === "http:" || x.protocol === "https:"; }
+    catch { return false; }
+  }
+
+  // ---- send ----
+  async function sendToTV() {
+    const code = codeEl.value.trim();
+    const url = urlEl.value.trim();
+    let title = titleEl.value.trim();
+
+    if (code.length !== 4) { toast("Enter the 4-digit code shown on your TV", "err"); codeEl.focus(); return; }
+    if (!validUrl(url)) { toast("Enter a valid link starting with http or https", "err"); urlEl.focus(); return; }
+    if (!title) title = guessTitle(url);
+
+    sendBtn.disabled = true;
+    card.classList.add("loading");
+    sendBtn.classList.add("loading");
+    sendText.textContent = "Sending...";
+
+    try {
+      let srtText = "";
+      if (fileEl.files.length > 0) srtText = await fileEl.files[0].text();
+
+      const newRef = push(ref(db, `rooms/${code}/videos`));
+      await set(newRef, { title, url, srt: srtText, timestamp: Date.now() });
+
+      store.set("tvcast_code", code);
+      addRecent(title, url);
+      toast("Sent! Check your TV list");
+      urlEl.value = "";
+      titleEl.value = "";
+      $("fileClear").click();
+    } catch (err) {
+      toast("Failed to send. Check internet and try again", "err");
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.classList.remove("loading");
+      sendText.textContent = "Send to TV";
+    }
+  }
+  sendBtn.addEventListener("click", sendToTV);
+  urlEl.addEventListener("keydown", (e) => { if (e.key === "Enter") sendToTV(); });
+</script>
 </body>
 </html>
