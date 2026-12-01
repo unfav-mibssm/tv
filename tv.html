@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TV Receiver</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0b0f19; color: #f8fafc; height: 100vh; overflow: hidden; display: flex; }
+    
+    /* Left Sidebar: Pairing Code */
+    .sidebar { width: 34%; background: #111827; padding: 36px; display: flex; flex-direction: column; justify-content: center; align-items: center; border-right: 1px solid #1f2937; text-align: center; }
+    .url-hint { color: #94a3b8; font-size: 18px; margin-bottom: 8px; }
+    .url-bold { color: #38bdf8; font-size: 22px; font-weight: 700; margin-bottom: 28px; }
+    .code-box { font-size: 64px; font-weight: 800; letter-spacing: 10px; background: #1e293b; padding: 20px 32px; border-radius: 16px; color: #38bdf8; border: 2px solid #334155; }
+    .sub-hint { color: #64748b; font-size: 15px; margin-top: 20px; }
+
+    /* Right Panel: Recent Videos List (Newest First) */
+    .inbox { width: 66%; padding: 36px; overflow-y: auto; }
+    .inbox h2 { margin: 0 0 20px; font-size: 26px; color: #e2e8f0; }
+    .video-item {
+      background: #1e293b; padding: 20px 24px; border-radius: 12px; margin-bottom: 14px;
+      border: 2px solid transparent; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    }
+    .video-item:hover, .video-item:focus { border-color: #38bdf8; background: #263349; outline: none; }
+    .video-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .video-meta { font-size: 13px; color: #94a3b8; }
+    .badge { background: #0284c7; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+
+    /* Fullscreen Player Overlay */
+    #player-overlay { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; z-index: 50; }
+    video { width: 100%; height: 100%; background: #000; }
+    .player-controls {
+      position: absolute; top: 20px; right: 20px; display: flex; gap: 12px; z-index: 60;
+      background: rgba(15, 23, 42, 0.85); padding: 10px 16px; border-radius: 10px;
+    }
+    .player-controls select, .player-controls button {
+      background: #1e293b; color: #fff; border: 1px solid #475569; padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar">
+    <div class="url-hint">Open on your phone:</div>
+    <div class="url-bold">unfav-mibssm.github.io/tv</div>
+    <div class="code-box" id="tv-code">----</div>
+    <div class="sub-hint">Videos sent from your phone appear on the right. Select one to play.</div>
+  </div>
+
+  <div class="inbox">
+    <h2>Recent Videos</h2>
+    <div id="video-list"><p style="color:#64748b;">Waiting for videos from phone...</p></div>
+  </div>
+
+  <div id="player-overlay">
+    <div class="player-controls">
+      <select id="audio-select" onchange="changeAudio()"><option>Audio: Default</option></select>
+      <select id="sub-select" onchange="changeSub()"><option value="-1">Subtitles: Off</option></select>
+      <button onclick="closePlayer()">Back to List</button>
+    </div>
+    <video id="player" controls autoplay crossorigin="anonymous"></video>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyByaPryFVXFbjVPqT6EBnZMSI7DLilMgFQ",
+      authDomain: "tvappmibsam.firebaseapp.com",
+      databaseURL: "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tvappmibsam",
+      storageBucket: "tvappmibsam.firebasestorage.app",
+      messagingSenderId: "243543060438",
+      appId: "1:243543060438:web:68df003ac36511cec8fe77"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let code = sessionStorage.getItem("tv_code");
+    if (!code) {
+      code = Math.floor(1000 + Math.random() * 9000).toString();
+      sessionStorage.setItem("tv_code", code);
+    }
+    document.getElementById("tv-code").innerText = code;
+
+    const listEl = document.getElementById("video-list");
+
+    onValue(ref(db, `rooms/${code}/videos`), (snapshot) => {
+      const data = snapshot.val();
+      if (!data) return;
+
+      const items = Object.values(data).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      listEl.innerHTML = "";
+
+      items.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "video-item";
+        div.tabIndex = 0;
+        const timeStr = new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        div.innerHTML = `
+          <div>
+            <div class="video-title">${item.title}</div>
+            <div class="video-meta">Sent at ${timeStr} • ${item.url.slice(0, 45)}...</div>
+          </div>
+          <div>${item.srt ? '<span class="badge">+ SRT</span>' : ''}</div>
+        `;
+        div.onclick = () => playVideo(item);
+        div.onkeydown = (e) => { if (e.key === "Enter") playVideo(item); };
+        listEl.appendChild(div);
+      });
+    });
+
+    function srtToVtt(srt) {
+      return "WEBVTT\n\n" + srt
+        .replace(/\r+/g, "")
+        .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+    }
+
+    window.playVideo = (item) => {
+      const overlay = document.getElementById("player-overlay");
+      const player = document.getElementById("player");
+      const subSelect = document.getElementById("sub-select");
+      const audioSelect = document.getElementById("audio-select");
+
+      overlay.style.display = "flex";
+      player.innerHTML = "";
+      player.src = item.url;
+
+      subSelect.innerHTML = '<option value="-1">Subtitles: Off</option>';
+
+      if (item.srt) {
+        const vttBlob = new Blob([srtToVtt(item.srt)], { type: "text/vtt" });
+        const track = document.createElement("track");
+        track.kind = "subtitles";
+        track.label = "Uploaded SRT";
+        track.srclang = "en";
+        track.src = URL.createObjectURL(vttBlob);
+        track.default = true;
+        player.appendChild(track);
+      }
+
+      player.onloadedmetadata = () => {
+        for (let i = 0; i < player.textTracks.length; i++) {
+          const t = player.textTracks[i];
+          const opt = document.createElement("option");
+          opt.value = i;
+          opt.text = `Sub ${i + 1}: ${t.label || t.language || "Track"}`;
+          if (t.mode === "showing") opt.selected = true;
+          subSelect.appendChild(opt);
+        }
+
+        audioSelect.innerHTML = "";
+        if (player.audioTracks && player.audioTracks.length > 0) {
+          for (let i = 0; i < player.audioTracks.length; i++) {
+            const a = player.audioTracks[i];
+            const opt = document.createElement("option");
+            opt.value = i;
+            opt.text = `Audio ${i + 1}: ${a.label || a.language || "Track"}`;
+            if (a.enabled) opt.selected = true;
+            audioSelect.appendChild(opt);
+          }
+        } else {
+          audioSelect.innerHTML = "<option>Audio: Default (1)</option>";
+        }
+      };
+
+      player.play();
+    };
+
+    window.changeSub = () => {
+      const player = document.getElementById("player");
+      const val = parseInt(document.getElementById("sub-select").value);
+      for (let i = 0; i < player.textTracks.length; i++) {
+        player.textTracks[i].mode = (i === val) ? "showing" : "disabled";
+      }
+    };
+
+    window.changeAudio = () => {
+      const player = document.getElementById("player");
+      const val = parseInt(document.getElementById("audio-select").value);
+      if (player.audioTracks) {
+        for (let i = 0; i < player.audioTracks.length; i++) {
+          player.audioTracks[i].enabled = (i === val);
+        }
+      }
+    };
+
+    window.closePlayer = () => {
+      const player = document.getElementById("player");
+      player.pause();
+      player.src = "";
+      document.getElementById("player-overlay").style.display = "none";
+    };
+  </script>
+</body>
+</html>
