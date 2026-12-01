@@ -27,16 +27,43 @@
     .video-meta { font-size: 13px; color: #94a3b8; }
     .badge { float: right; background: #0284c7; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
 
-    /* Fullscreen Player Overlay */
+    /* Custom Player Overlay */
     #player-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; display: none; z-index: 50; }
     video { width: 100%; height: 100%; background: #000; }
+
+    /* Custom Subtitle Overlay Box */
+    #custom-sub {
+      position: absolute; bottom: 75px; left: 5%; right: 5%; text-align: center;
+      font-size: 28px; font-weight: bold; color: #fff;
+      text-shadow: 2px 2px 4px #000, -1px -1px 2px #000;
+      pointer-events: none; z-index: 55; line-height: 1.35;
+    }
+    #custom-sub span {
+      background: rgba(0, 0, 0, 0.65); padding: 4px 12px; border-radius: 6px; display: inline-block;
+    }
+
+    /* Top Control Bar */
     .player-controls {
-      position: absolute; top: 20px; right: 20px; z-index: 60;
-      background: rgba(15, 23, 42, 0.85); padding: 10px 16px; border-radius: 10px;
+      position: absolute; top: 16px; right: 16px; z-index: 60;
+      background: rgba(15, 23, 42, 0.85); padding: 10px 14px; border-radius: 10px;
     }
     .player-controls select, .player-controls button {
-      background: #1e293b; color: #fff; border: 1px solid #475569; padding: 8px 12px; border-radius: 6px; font-size: 14px; margin-left: 8px; cursor: pointer;
+      background: #1e293b; color: #fff; border: 1px solid #475569; padding: 8px 12px;
+      border-radius: 6px; font-size: 14px; margin-left: 6px; cursor: pointer;
     }
+    .player-controls button:focus, .player-controls select:focus { border-color: #38bdf8; outline: none; }
+
+    /* Bottom Play/Pause/Seek Bar */
+    .bottom-bar {
+      position: absolute; bottom: 16px; left: 16px; right: 16px; z-index: 60;
+      background: rgba(15, 23, 42, 0.85); padding: 10px 16px; border-radius: 10px;
+      display: table; width: calc(100% - 32px);
+    }
+    .bottom-bar button {
+      background: #2563eb; color: #fff; border: none; padding: 8px 14px;
+      border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; margin-right: 8px;
+    }
+    #time-label { color: #cbd5e1; font-size: 14px; float: right; padding-top: 6px; }
   </style>
 </head>
 <body>
@@ -58,20 +85,26 @@
   <div id="player-overlay">
     <div class="player-controls">
       <select id="audio-select" onchange="changeAudio()"><option>Audio: Default</option></select>
-      <select id="sub-select" onchange="changeSub()"><option value="-1">Subtitles: Off</option></select>
+      <select id="sub-select" onchange="changeSub()"><option value="on">Subtitles: On</option><option value="off">Subtitles: Off</option></select>
+      <button onclick="toggleFullScreen()">Fullscreen</button>
       <button onclick="closePlayer()">Back to List</button>
     </div>
-    <video id="player" controls autoplay></video>
+
+    <video id="player" autoplay playsinline webkit-playsinline></video>
+    <div id="custom-sub"></div>
+
+    <div class="bottom-bar">
+      <button onclick="skip(-15)">-15s</button>
+      <button id="play-btn" onclick="togglePlay()">Pause</button>
+      <button onclick="skip(15)">+15s</button>
+      <span id="time-label">00:00 / 00:00</span>
+    </div>
   </div>
 
   <script>
     var DB_BASE = "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app";
     var code = "";
-
-    try {
-      code = sessionStorage.getItem("tv_code");
-    } catch (e) {}
-
+    try { code = sessionStorage.getItem("tv_code"); } catch (e) {}
     if (!code) {
       code = String(Math.floor(1000 + Math.random() * 9000));
       try { sessionStorage.setItem("tv_code", code); } catch (e) {}
@@ -80,6 +113,8 @@
 
     var listEl = document.getElementById("video-list");
     var lastJson = "";
+    var parsedSubs = [];
+    var subsEnabled = true;
 
     function fetchVideos() {
       var xhr = new XMLHttpRequest();
@@ -93,14 +128,9 @@
           var data = JSON.parse(raw);
           var items = [];
           for (var key in data) {
-            if (data.hasOwnProperty(key)) {
-              items.push(data[key]);
-            }
+            if (data.hasOwnProperty(key)) items.push(data[key]);
           }
-
-          items.sort(function (a, b) {
-            return (b.timestamp || 0) - (a.timestamp || 0);
-          });
+          items.sort(function (a, b) { return (b.timestamp || 0) - (a.timestamp || 0); });
 
           listEl.innerHTML = "";
           for (var i = 0; i < items.length; i++) {
@@ -125,10 +155,38 @@
     setInterval(fetchVideos, 3000);
     fetchVideos();
 
-    function srtToVtt(srt) {
-      return "WEBVTT\n\n" + srt
-        .replace(/\r+/g, "")
-        .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+    // Parse SRT text into array of {start, end, text}
+    function parseSrt(srtText) {
+      var result = [];
+      if (!srtText) return result;
+      var blocks = srtText.replace(/\r+/g, "").trim().split("\n\n");
+      for (var i = 0; i < blocks.length; i++) {
+        var lines = blocks[i].split("\n");
+        if (lines.length >= 3) {
+          var times = lines[1].split(" --> ");
+          if (times.length === 2) {
+            result.push({
+              start: timeToSec(times[0]),
+              end: timeToSec(times[1]),
+              text: lines.slice(2).join("<br>")
+            });
+          }
+        }
+      }
+      return result;
+    }
+
+    function timeToSec(t) {
+      var parts = t.trim().replace(",", ".").split(":");
+      if (parts.length !== 3) return 0;
+      return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+    }
+
+    function formatTime(sec) {
+      if (isNaN(sec)) return "00:00";
+      var m = Math.floor(sec / 60);
+      var s = Math.floor(sec % 60);
+      return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
     }
 
     function playVideo(item) {
@@ -136,35 +194,38 @@
       var player = document.getElementById("player");
       var subSelect = document.getElementById("sub-select");
       var audioSelect = document.getElementById("audio-select");
+      var subBox = document.getElementById("custom-sub");
 
       overlay.style.display = "block";
-      player.innerHTML = "";
+      subBox.innerHTML = "";
+      parsedSubs = parseSrt(item.srt);
+      subsEnabled = true;
+
+      subSelect.innerHTML = parsedSubs.length > 0
+        ? '<option value="on">Subtitles: Uploaded SRT</option><option value="off">Subtitles: Off</option>'
+        : '<option value="off">Subtitles: None</option>';
+
       player.src = item.url;
-      subSelect.innerHTML = '<option value="-1">Subtitles: Off</option>';
 
-      if (item.srt) {
-        var vttBlob = new Blob([srtToVtt(item.srt)], { type: "text/vtt" });
-        var track = document.createElement("track");
-        track.kind = "subtitles";
-        track.label = "Uploaded SRT";
-        track.srclang = "en";
-        track.src = URL.createObjectURL(vttBlob);
-        track.default = true;
-        player.appendChild(track);
-      }
+      player.ontimeupdate = function () {
+        var cur = player.currentTime;
+        document.getElementById("time-label").innerText = formatTime(cur) + " / " + formatTime(player.duration);
 
-      player.onloadedmetadata = function () {
-        if (player.textTracks) {
-          for (var i = 0; i < player.textTracks.length; i++) {
-            var t = player.textTracks[i];
-            var opt = document.createElement("option");
-            opt.value = i;
-            opt.text = "Sub " + (i + 1) + ": " + (t.label || t.language || "Track");
-            if (t.mode === "showing") opt.selected = true;
-            subSelect.appendChild(opt);
+        if (!subsEnabled || parsedSubs.length === 0) {
+          subBox.innerHTML = "";
+          return;
+        }
+        var found = "";
+        for (var i = 0; i < parsedSubs.length; i++) {
+          if (cur >= parsedSubs[i].start && cur <= parsedSubs[i].end) {
+            found = parsedSubs[i].text;
+            break;
           }
         }
+        subBox.innerHTML = found ? "<span>" + found + "</span>" : "";
+      };
 
+      player.onloadedmetadata = function () {
         audioSelect.innerHTML = "";
         if (player.audioTracks && player.audioTracks.length > 0) {
           for (var j = 0; j < player.audioTracks.length; j++) {
@@ -176,7 +237,7 @@
             audioSelect.appendChild(aOpt);
           }
         } else {
-          audioSelect.innerHTML = "<option>Audio: Default (1)</option>";
+          audioSelect.innerHTML = "<option>Audio: Default</option>";
         }
       };
 
@@ -184,11 +245,9 @@
     }
 
     function changeSub() {
-      var player = document.getElementById("player");
-      var val = parseInt(document.getElementById("sub-select").value, 10);
-      for (var i = 0; i < player.textTracks.length; i++) {
-        player.textTracks[i].mode = (i === val) ? "showing" : "disabled";
-      }
+      var val = document.getElementById("sub-select").value;
+      subsEnabled = (val === "on");
+      if (!subsEnabled) document.getElementById("custom-sub").innerHTML = "";
     }
 
     function changeAudio() {
@@ -201,10 +260,39 @@
       }
     }
 
+    function togglePlay() {
+      var player = document.getElementById("player");
+      var btn = document.getElementById("play-btn");
+      if (player.paused) {
+        player.play();
+        btn.innerText = "Pause";
+      } else {
+        player.pause();
+        btn.innerText = "Play";
+      }
+    }
+
+    function skip(sec) {
+      var player = document.getElementById("player");
+      player.currentTime = Math.max(0, player.currentTime + sec);
+    }
+
+    function toggleFullScreen() {
+      var el = document.documentElement;
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    }
+
     function closePlayer() {
       var player = document.getElementById("player");
       player.pause();
       player.src = "";
+      document.getElementById("custom-sub").innerHTML = "";
       document.getElementById("player-overlay").style.display = "none";
     }
   </script>
