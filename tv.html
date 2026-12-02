@@ -3,542 +3,766 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>TV Cast Receiver</title>
+<title>TV Cast</title>
 <style>
-  * { box-sizing: border-box; -webkit-box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-  html, body { margin: 0; padding: 0; }
-  body { background: #0e0e0e; color: #f5f5f5; height: 100%; overflow: hidden; }
+  /* Plain CSS for low-end TV browsers: no variables, no flex, no blur. Everything sized in rem. */
+  * { box-sizing: border-box; -webkit-box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0e0e0e; color: #f5f5f5;
+    font-family: Arial, Helvetica, sans-serif; font-size: 16px; }
 
-  .container { display: table; width: 100%; height: 100vh; table-layout: fixed; }
+  /* ---------------- Home ---------------- */
+  #home { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+  #side { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; background: #151515; border-right: 1px solid #262626; }
+  .tbl { display: table; width: 100%; height: 100%; }
+  .cell { display: table-cell; vertical-align: middle; text-align: center; padding: 0 1.5rem; }
+  .brand { color: #ff8800; font-size: 2.2rem; font-weight: bold; letter-spacing: 3px; margin-bottom: 1.6rem; }
+  .hint { color: #b0b0b0; font-size: 1.1rem; margin-bottom: .4rem; }
+  .url { color: #fff; font-size: 1.35rem; font-weight: bold; margin-bottom: 1.2rem; }
+  .code { display: inline-block; color: #ff8800; font-size: 4rem; font-weight: bold; letter-spacing: .5rem; padding: .3rem 1.2rem .3rem 1.7rem;
+    background: #101010; border: 2px solid #ff8800; border-radius: 1rem; margin: .4rem 0 1.2rem; }
+  .keys { color: #707070; font-size: .95rem; }
 
-  /* ---------- Left: pairing ---------- */
-  .sidebar { display: table-cell; width: 34%; vertical-align: middle; background: #151515;
-    padding: 30px; border-right: 1px solid #262626; text-align: center; }
-  .brand { color: #ff8800; font-size: 34px; font-weight: bold; letter-spacing: 3px; margin-bottom: 26px; }
-  .url-hint { color: #b0b0b0; font-size: 18px; margin-bottom: 8px; }
-  .url-bold { color: #ffffff; font-size: 22px; font-weight: bold; margin-bottom: 26px; }
-  .code-box { display: inline-block; font-size: 64px; font-weight: bold; letter-spacing: 10px;
-    background: #101010; padding: 14px 20px 14px 30px; border-radius: 14px; color: #ff8800; border: 2px solid #ff8800; }
-  .sub-hint { color: #808080; font-size: 15px; margin-top: 24px; line-height: 1.5; }
+  #inbox { position: absolute; left: 34%; top: 0; right: 0; bottom: 0; padding: 1.6rem 2rem; }
+  #inbox h2 { margin: 0 0 1rem; font-size: 2rem; color: #fff; }
+  #list { position: absolute; left: 2rem; right: 2rem; top: 5rem; bottom: 1rem; overflow: hidden; }
+  .empty { color: #808080; font-size: 1.2rem; padding-top: 1rem; }
+  .item { position: relative; height: 4.6rem; margin-bottom: .6rem; background: #1b1b1b; border: 2px solid #262626; border-radius: .8rem;
+    padding: .7rem 1rem .7rem 1.6rem; overflow: hidden; }
+  .item.sel { background: #2b1d0a; border-color: #ff8800; }
+  .item .bar { position: absolute; left: .6rem; top: 1rem; width: .25rem; height: 2.4rem; background: transparent; }
+  .item.sel .bar { background: #ff8800; }
+  .item .t { font-size: 1.25rem; font-weight: bold; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 9rem; }
+  .item.sel .t { color: #ff8800; }
+  .item .m { font-size: .85rem; color: #8a8a8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 9rem; margin-top: .25rem; }
+  .badges { position: absolute; right: .8rem; top: 1.2rem; }
+  .badge { display: inline-block; border: 1px solid #ff8800; color: #ff8800; border-radius: 1rem; padding: .15rem .6rem; font-size: .75rem; font-weight: bold; margin-left: .4rem; }
 
-  /* ---------- Right: list ---------- */
-  .inbox { display: table-cell; width: 66%; vertical-align: top; padding: 30px; }
-  .inbox h2 { margin: 0 0 18px; font-size: 28px; color: #ffffff; }
-  #video-list { height: 85vh; overflow: auto; }
-  .empty { color: #808080; font-size: 18px; }
-  .video-item { background: #1b1b1b; padding: 16px 20px; border-radius: 10px; margin-bottom: 10px;
-    border: 2px solid #262626; cursor: pointer; overflow: hidden; }
-  .video-item:hover, .video-item:focus { border-color: #ff8800; background: #2b1d0a; outline: none; }
-  .video-title { font-size: 20px; font-weight: bold; margin-bottom: 4px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .video-meta { font-size: 13px; color: #8a8a8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .badge { float: right; border: 1px solid #ff8800; color: #ff8800; padding: 3px 9px; border-radius: 10px;
-    font-size: 11px; font-weight: bold; margin-left: 8px; }
+  /* ---------------- Player ---------------- */
+  #player { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; display: none; overflow: hidden; }
+  #v { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
+  #subs { position: absolute; left: 6%; right: 6%; bottom: 9%; text-align: center; color: #fff; font-weight: bold; line-height: 1.3;
+    text-shadow: 2px 2px 3px #000, -1px -1px 2px #000; z-index: 5; }
+  #subs span { background: rgba(0,0,0,.6); padding: .1rem .6rem; border-radius: .4rem; }
 
-  /* ---------- Player ---------- */
-  #player-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; display: none; z-index: 50; }
-  #player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; }
+  .fl { position: absolute; display: none; width: 6rem; height: 6rem; border-radius: 50%; background: rgba(0,0,0,.65); z-index: 8;
+    -webkit-transition: opacity .3s; transition: opacity .3s; }
+  .fl svg { position: absolute; left: 20%; top: 20%; width: 60%; height: 60%; fill: #fff; }
+  #fc { left: 50%; top: 50%; margin: -3rem 0 0 -3rem; }
+  #fl { left: 14%; top: 50%; margin-top: -3rem; }
+  #fr { right: 14%; top: 50%; margin-top: -3rem; }
 
-  #custom-sub { position: absolute; bottom: 110px; left: 5%; right: 5%; text-align: center;
-    font-size: 30px; font-weight: bold; color: #fff; text-shadow: 2px 2px 4px #000, -1px -1px 2px #000;
-    pointer-events: none; z-index: 55; line-height: 1.35; }
-  #custom-sub span { background: rgba(0,0,0,0.6); padding: 2px 12px; border-radius: 6px; display: inline-block; }
-  .sub-big #custom-sub { font-size: 40px; }
+  #spin { position: absolute; left: 50%; top: 50%; width: 4.2rem; height: 4.2rem; margin: -2.1rem 0 0 -2.1rem; border-radius: 50%; z-index: 8; display: none;
+    border: .35rem solid rgba(255,255,255,.25); border-top-color: #ff8800;
+    -webkit-animation: spin .8s linear infinite; animation: spin .8s linear infinite; }
+  @-webkit-keyframes spin { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-  #top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 60; padding: 18px 26px 40px;
-    background: rgba(0,0,0,0.65); color: #fff; font-size: 22px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  #bottom-bar { position: absolute; bottom: 0; left: 0; right: 0; z-index: 60; padding: 40px 26px 18px;
-    background: rgba(0,0,0,0.7); }
-  .seek-row { display: table; width: 100%; margin-bottom: 12px; }
-  .seek-row .t { display: table-cell; width: 70px; color: #fff; font-size: 15px; font-weight: bold; vertical-align: middle; }
-  .seek-row .t.r { text-align: right; color: #b0b0b0; font-weight: normal; }
-  .seek-row .bar { display: table-cell; vertical-align: middle; }
-  #seek-track { height: 8px; background: rgba(255,255,255,0.28); border-radius: 4px; overflow: hidden; }
-  #seek-fill { height: 100%; width: 0%; background: #ff8800; }
-  .btn-row { text-align: center; }
-  .btn { display: inline-block; background: rgba(255,255,255,0.18); color: #fff; border: 2px solid transparent;
-    padding: 9px 16px; border-radius: 22px; font-size: 15px; font-weight: bold; margin: 4px 4px 0; cursor: pointer; }
-  .btn:focus, .btn:hover { background: #ff8800; color: #1a1000; outline: none; }
-  .btn.main { padding: 9px 26px; }
-  select.btn { -webkit-appearance: none; appearance: none; }
-  select.btn option { color: #000; }
-
-  #toast { position: absolute; top: 45%; left: 50%; z-index: 70; display: none; padding: 12px 26px;
-    background: rgba(0,0,0,0.75); border: 2px solid #ff8800; border-radius: 28px; color: #fff; font-size: 24px; font-weight: bold;
+  #info { position: absolute; left: 50%; top: 6.5rem; max-width: 80%; display: none; z-index: 9; padding: .55rem 1.3rem; border-radius: 1.6rem;
+    background: rgba(0,0,0,.8); color: #fff; font-size: 1.1rem; font-weight: bold; text-align: center;
     -webkit-transform: translateX(-50%); transform: translateX(-50%); }
-  #hint { position: absolute; top: 70px; right: 26px; z-index: 70; display: none; padding: 8px 14px;
-    background: rgba(255,136,0,0.9); color: #1a1000; border-radius: 8px; font-size: 14px; font-weight: bold; }
+
+  #mini { position: absolute; left: 0; right: 0; bottom: 0; height: 4.6rem; display: none; z-index: 7; background: rgba(0,0,0,.6); }
+  #mini .a { position: absolute; left: 2rem; top: 1.5rem; font-size: 1.1rem; }
+  #mini .b { position: absolute; right: 2rem; top: 1.5rem; font-size: 1.1rem; color: #ccc; }
+  #mini .track { position: absolute; left: 8rem; right: 8rem; top: 2.1rem; height: .3rem; background: rgba(255,255,255,.35); border-radius: .2rem; }
+  #mini .fill { height: 100%; width: 0; background: #ff8800; border-radius: .2rem; }
+
+  /* ---- controls ---- */
+  #osd { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; z-index: 10; }
+  #top { position: absolute; left: 0; top: 0; right: 0; height: 6.8rem; background: rgba(0,0,0,.55); }
+  #bottom { position: absolute; left: 0; bottom: 0; right: 0; height: 15rem; background: rgba(0,0,0,.65); }
+
+  .btn { position: absolute; background: rgba(32,32,32,.8); border: .2rem solid transparent; border-radius: .9rem; color: #fff; text-align: center; }
+  .btn svg { position: absolute; left: 20%; top: 20%; width: 60%; height: 60%; fill: #fff; }
+  .btn .tx { position: absolute; left: 0; right: 0; top: 0; bottom: 0; line-height: 2.7rem; font-weight: bold; font-size: 1.15rem; }
+  .btn.f { background: #3a2a12; border-color: #ff8800; }
+  .btn.f svg { fill: #ff8800; }
+  .btn.f .tx { color: #ff8800; }
+  .btn.play { background: #ff8800; border-radius: 50%; }
+  .btn.play svg { left: 22%; top: 22%; width: 56%; height: 56%; }
+  .btn.play.f { border-color: #fff; background: #ff8800; }
+  .btn.play.f svg { fill: #fff; }
+
+  #bback { left: 2rem; top: 1.6rem; width: 4.2rem; height: 3.3rem; }
+  #divider { position: absolute; left: 7.2rem; top: 2.1rem; width: 1px; height: 2.3rem; background: rgba(255,255,255,.4); }
+  #title { position: absolute; left: 8.2rem; right: 24rem; top: 2rem; font-size: 1.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #baspect, #bzoom, #baa, #bgear { top: 1.6rem; width: 4.2rem; height: 3.3rem; }
+  #bgear { right: 2rem; } #baa { right: 6.6rem; } #bzoom { right: 11.2rem; } #baspect { right: 15.8rem; }
+
+  #tcur { position: absolute; left: 2rem; top: 1.2rem; font-size: 1.15rem; }
+  #btotal { position: absolute; right: 2rem; top: .8rem; width: 6rem; height: 2.4rem; border-radius: .6rem; border: .15rem solid transparent;
+    text-align: center; line-height: 2.1rem; font-size: 1.15rem; }
+  #btotal.f { background: rgba(255,136,0,.3); border-color: #ff8800; }
+  #seek { position: absolute; left: 7rem; right: 8.4rem; top: 1.65rem; height: .35rem; background: rgba(255,255,255,.38); border-radius: .2rem; }
+  #seekfill { height: 100%; width: 0; background: #ff8800; border-radius: .2rem; position: relative; }
+  #thumb { position: absolute; right: -.5rem; top: -.35rem; width: 1.05rem; height: 1.05rem; background: #ff8800; border-radius: 50%; }
+  #seek.f { height: .5rem; top: 1.58rem; }
+  #seek.f #thumb { width: 1.5rem; height: 1.5rem; right: -.75rem; top: -.5rem; border: .15rem solid #fff; }
+
+  #baudio, #bcc { top: 6.2rem; width: 5rem; height: 3.7rem; }
+  #baudio { left: 2rem; } #bcc { left: 7.6rem; }
+  #brew, #bfwd { top: 6.2rem; width: 5.6rem; height: 3.7rem; }
+  #bplay { top: 5.4rem; width: 5.4rem; height: 5.4rem; left: 50%; margin-left: -2.7rem; }
+  #brew { left: 50%; margin-left: -9.4rem; } #bfwd { left: 50%; margin-left: 3.8rem; }
+
+  /* ---- popup menu ---- */
+  #menu { position: absolute; display: none; z-index: 20; min-width: 21rem; padding: .9rem 1rem; background: #261b10; border: 1px solid #3d2b17; border-radius: 1.1rem; }
+  #menu.top { right: 2rem; top: 7rem; }
+  #menu.bottom { left: 2rem; bottom: 11.5rem; }
+  #menu .hd { font-size: 1.35rem; font-weight: bold; padding: .1rem .4rem .7rem; border-bottom: 1px solid rgba(255,255,255,.2); margin-bottom: .5rem; }
+  #menu .hd svg { width: 1.6rem; height: 1.6rem; fill: #fff; vertical-align: middle; margin-right: .7rem; }
+  #menu .row { height: 3rem; line-height: 2.7rem; padding: 0 .8rem; border: .15rem solid transparent; border-radius: .7rem; font-size: 1.15rem; white-space: nowrap; overflow: hidden; }
+  #menu .row.f { background: rgba(255,136,0,.25); border-color: #ff8800; }
+  #menu .dot { display: inline-block; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: .15rem solid #8c7a66; vertical-align: middle; margin-right: 1rem; }
+  #menu .dot.on { background: #ff8800; border-color: #ff8800; }
 </style>
 </head>
 <body>
 
-<div class="container">
-  <div class="sidebar">
+<!-- ======= HOME ======= -->
+<div id="home">
+  <div id="side"><div class="tbl"><div class="cell">
     <div class="brand">TV CAST</div>
-    <div class="url-hint">Open on your phone:</div>
-    <div class="url-bold">unfav-mibssm.github.io/tv</div>
-    <div class="code-box" id="tv-code">----</div>
-    <div class="sub-hint">Videos you send appear on the right.<br />UP / DOWN select, OK play</div>
-  </div>
-
-  <div class="inbox">
+    <div class="hint">Open this page on your phone</div>
+    <div class="url">unfav-mibssm.github.io/tv</div>
+    <div class="hint">and enter this code</div>
+    <div class="code" id="code">----</div>
+    <div class="keys">UP / DOWN select &nbsp;&nbsp; OK play</div>
+  </div></div></div>
+  <div id="inbox">
     <h2>Videos</h2>
-    <div id="video-list"><div class="empty">Waiting for videos from your phone...</div></div>
+    <div id="list"><div class="empty">Waiting for videos from your phone...</div></div>
   </div>
 </div>
 
-<div id="player-overlay">
-  <video id="player" autoplay></video>
-  <div id="custom-sub"></div>
-  <div id="toast"></div>
-  <div id="hint">Browser opened its own player. Subtitles shown by it.</div>
+<!-- ======= PLAYER ======= -->
+<div id="player">
+  <video id="v" preload="auto"></video>
+  <div id="subs"></div>
+  <div id="spin"></div>
+  <div class="fl" id="fc"></div>
+  <div class="fl" id="fl"></div>
+  <div class="fl" id="fr"></div>
+  <div id="info"></div>
+  <div id="mini"><div class="a" id="mcur">00:00</div><div class="track"><div class="fill" id="mfill"></div></div><div class="b" id="mtot">00:00</div></div>
 
-  <div id="top-bar"><span id="now-title"></span></div>
-
-  <div id="bottom-bar">
-    <div class="seek-row">
-      <div class="t" id="t-cur">00:00</div>
-      <div class="bar"><div id="seek-track"><div id="seek-fill"></div></div></div>
-      <div class="t r" id="t-tot">00:00</div>
+  <div id="osd">
+    <div id="top">
+      <div class="btn" id="bback"></div>
+      <div id="divider"></div>
+      <div id="title"></div>
+      <div class="btn" id="baspect"></div>
+      <div class="btn" id="bzoom"></div>
+      <div class="btn" id="baa"></div>
+      <div class="btn" id="bgear"></div>
     </div>
-    <div class="btn-row">
-      <div class="btn" id="b-back" tabindex="0">Back</div>
-      <div class="btn" id="b-rew" tabindex="0">-15s</div>
-      <div class="btn main" id="play-btn" tabindex="0">Pause</div>
-      <div class="btn" id="b-fwd" tabindex="0">+15s</div>
-      <div class="btn" id="b-sub" tabindex="0">Subs: On</div>
-      <div class="btn" id="b-size" tabindex="0">Sub size</div>
-      <select class="btn" id="audio-select"><option>Audio: Default</option></select>
-      <div class="btn" id="b-full" tabindex="0">Fullscreen</div>
+    <div id="bottom">
+      <div id="tcur">00:00</div>
+      <div id="seek"><div id="seekfill"><div id="thumb"></div></div></div>
+      <div id="btotal">00:00</div>
+      <div class="btn" id="baudio"></div>
+      <div class="btn" id="bcc"></div>
+      <div class="btn" id="brew"></div>
+      <div class="btn play" id="bplay"></div>
+      <div class="btn" id="bfwd"></div>
     </div>
   </div>
+  <div id="menu"></div>
 </div>
 
 <script>
-  /* Plain old-style JavaScript (ES5) for low-end TV browsers */
+/* Plain ES5 JavaScript for low-end TV browsers. Fully controlled with the remote (arrows, OK, Back). */
+(function () {
   var DB_BASE = "https://tvappmibsam-default-rtdb.asia-southeast1.firebasedatabase.app";
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- pairing code (kept between visits, so the phone page keeps working) ---------- */
   var code = "";
-  try { code = sessionStorage.getItem("tv_code"); } catch (e) {}
+  try { code = localStorage.getItem("tv_code") || ""; } catch (e) {}
+  if (!code) { try { code = sessionStorage.getItem("tv_code") || ""; } catch (e) {} }
   if (!code) {
     code = String(Math.floor(1000 + Math.random() * 9000));
+    try { localStorage.setItem("tv_code", code); } catch (e) {}
     try { sessionStorage.setItem("tv_code", code); } catch (e) {}
   }
-  document.getElementById("tv-code").innerText = code;
+  $("code").innerHTML = code;
 
-  var $ = function (id) { return document.getElementById(id); };
-  var listEl = $("video-list");
-  var player = $("player");
-  var overlay = $("player-overlay");
-  var subBox = $("custom-sub");
-  var lastJson = "";
-  var items = [];
-  var parsedSubs = [];
-  var subsEnabled = true;
-  var currentItem = null;
-  var playerOpen = false;
-  var inNativeFs = false;
-  var hideTimer = null, toastTimer = null, lastSave = 0;
-  var resumeTo = 0;
-  var subTrackEl = null;
-
-  /* Ask the browser to play INSIDE the page (not in its own fullscreen player) */
-  var inlineAttrs = {
-    "playsinline": "", "webkit-playsinline": "", "x-webkit-airplay": "allow",
-    "x5-playsinline": "true", "x5-video-player-type": "h5", "x5-video-player-fullscreen": "false"
+  /* ---------- icons ---------- */
+  var P = {
+    back: "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z",
+    play: "M8 5v14l11-7z",
+    pause: "M7 5h4v14H7zM13 5h4v14h-4z",
+    rew: "M11 18V6l-8.5 6zm.5-6l8.5 6V6z",
+    fwd: "M4 18l8.5-6L4 6zm9-12v12l8.5-6z",
+    audio: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
+    cc: "M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM11 11H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z",
+    zoom: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+    gear: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
   };
-  for (var an in inlineAttrs) {
-    if (inlineAttrs.hasOwnProperty(an)) { try { player.setAttribute(an, inlineAttrs[an]); } catch (e) {} }
-  }
-  try { player.controls = false; player.removeAttribute("controls"); } catch (e) {}
+  function svg(name) { return '<svg viewBox="0 0 24 24"><path d="' + P[name] + '"/></svg>'; }
 
-  /* ---------------- Helpers ---------------- */
-  function store(k, v) {
-    try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {}
+  var v = $("v"), playerEl = $("player"), osdEl = $("osd"), subsEl = $("subs"), menuEl = $("menu"), infoEl = $("info");
+
+  $("bback").innerHTML = svg("back");
+  $("bzoom").innerHTML = svg("zoom");
+  $("bgear").innerHTML = svg("gear");
+  $("baa").innerHTML = '<div class="tx">Aa</div>';
+  $("baudio").innerHTML = svg("audio");
+  $("bcc").innerHTML = svg("cc");
+  $("brew").innerHTML = svg("rew");
+  $("bplay").innerHTML = svg("pause");
+  $("bfwd").innerHTML = svg("fwd");
+  $("fl").innerHTML = svg("rew");
+  $("fr").innerHTML = svg("fwd");
+
+  /* ---------- state ---------- */
+  var SCALE_LABELS = ["AUTO", "16:9", "4:3", "FILL", "CROP", "100%"];
+  var ASPECT_NAMES = ["Best fit", "16:9", "4:3", "Stretch to screen"], ASPECT_MAP = [0, 1, 2, 3];
+  var ZOOM_NAMES = ["Fit to screen", "Zoom to fill (crop)", "Original size"], ZOOM_MAP = [0, 4, 5];
+  var SUB_NAMES = ["Small", "Normal", "Large", "Huge"], SUB_FACTOR = [0.034, 0.044, 0.056, 0.072];
+  var SPEED_NAMES = ["0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x"], SPEED_VALUES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+  var mode = "home";          // home | player
+  var items = [], lastJson = "", selIdx = 0;
+  var cur = null, parsedSubs = [], subsOn = true;
+  var scaleIdx = 0, speedIdx = 2, subSizeIdx = 1;
+  var showRemaining = false;
+  try { subSizeIdx = parseInt(localStorage.getItem("subsize") || "1", 10); if (isNaN(subSizeIdx) || subSizeIdx < 0 || subSizeIdx > 3) subSizeIdx = 1; } catch (e) {}
+  try { showRemaining = localStorage.getItem("remaining") === "1"; } catch (e) {}
+
+  var osdVisible = false, focusId = "bplay", osdTimer = null, infoTimer = null, miniTimer = null;
+  var menuOpen = false, menuSel = 0, menuLabels = [], menuCb = null, menuReturn = "bplay";
+  var pendingSeek = -1, seekTimer = null, lastSeekKey = 0, seekRepeat = 0;
+  var attempts = [], attemptIdx = -1, failedAttempt = -1, loadedOk = false, resumeTo = 0, lastSave = 0, audioTimer = null;
+
+  function store(k, val) {
+    try { if (val === undefined) return localStorage.getItem(k); if (val === null) localStorage.removeItem(k); else localStorage.setItem(k, val); } catch (e) {}
     return null;
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function formatTime(sec) {
-    if (isNaN(sec) || sec < 0) return "00:00";
+  function fmt(sec) {
+    if (isNaN(sec) || sec < 0 || sec === Infinity) return "00:00";
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
     return (h > 0 ? h + ":" + pad(m) : pad(m)) + ":" + pad(s);
   }
   function resumeKey(url) { return "pos_" + url; }
-  function titleFor(item) {
-    if (item.title && item.title !== "Video") return item.title;
-    try {
-      var seg = (item.url || "").split("?")[0].split("/").pop();
-      return decodeURIComponent(seg) || "Video";
-    } catch (e) { return "Video"; }
+  function titleOf(it) {
+    if (it.title && it.title !== "Video") return it.title;
+    try { var seg = (it.url || "").split("?")[0].split("/").pop(); return decodeURIComponent(seg) || "Video"; } catch (e) { return "Video"; }
   }
-  function toast(msg) {
-    var t = $("toast");
-    t.innerText = msg; t.style.display = "block";
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.style.display = "none"; }, 1300);
+  function fitUi() {
+    var h = window.innerHeight || document.documentElement.clientHeight || 720;
+    document.documentElement.style.fontSize = Math.max(10, h / 45) + "px";
+    layoutVideo(); applySubSize();
   }
+  window.addEventListener("resize", fitUi, false);
 
-  /* ---------------- Video list ---------------- */
+  /* ======================= HOME ======================= */
   function fetchVideos() {
-    if (playerOpen) return;
+    if (mode !== "home") return;
     var xhr = new XMLHttpRequest();
     xhr.open("GET", DB_BASE + "/rooms/" + code + "/videos.json", true);
+    try { xhr.timeout = 8000; } catch (e) {}
     xhr.onreadystatechange = function () {
-      if (xhr.readyState === 4 && xhr.status === 200) {
-        var raw = xhr.responseText;
-        if (raw === lastJson) return;
-        lastJson = raw;
-        items = [];
+      if (xhr.readyState !== 4 || xhr.status !== 200) return;
+      var raw = xhr.responseText;
+      if (raw === lastJson) return;
+      lastJson = raw;
+      var list = [];
+      try {
         if (raw && raw !== "null") {
           var data = JSON.parse(raw);
-          for (var key in data) { if (data.hasOwnProperty(key)) items.push(data[key]); }
-          items.sort(function (a, b) { return (b.timestamp || 0) - (a.timestamp || 0); });
+          for (var key in data) { if (data.hasOwnProperty(key) && data[key] && data[key].url) list.push(data[key]); }
+          list.sort(function (a, b) { return (b.timestamp || 0) - (a.timestamp || 0); });
         }
-        renderList();
-      }
+      } catch (e) { return; }
+      items = list;
+      if (selIdx >= items.length) selIdx = 0;
+      renderList();
     };
     xhr.send();
   }
 
   function renderList() {
-    var hadFocus = (document.activeElement && document.activeElement.className === "video-item");
-    listEl.innerHTML = "";
-    if (items.length === 0) {
-      listEl.innerHTML = '<div class="empty">Waiting for videos from your phone...</div>';
-      return;
-    }
+    var box = $("list");
+    box.innerHTML = "";
+    if (!items.length) { box.innerHTML = '<div class="empty">Waiting for videos from your phone...</div>'; return; }
     for (var i = 0; i < items.length; i++) {
-      (function (item) {
-        var div = document.createElement("div");
-        div.className = "video-item";
-        div.tabIndex = 0;
-        if (item.srt) {
-          var b = document.createElement("span"); b.className = "badge"; b.innerText = "SUB"; div.appendChild(b);
-        }
-        var saved = parseFloat(store(resumeKey(item.url || "")) || "0");
-        if (saved > 10) {
-          var r = document.createElement("span"); r.className = "badge"; r.innerText = "Resume " + formatTime(saved); div.appendChild(r);
-        }
-        var t = document.createElement("div"); t.className = "video-title"; t.appendChild(document.createTextNode(titleFor(item)));
-        var m = document.createElement("div"); m.className = "video-meta"; m.appendChild(document.createTextNode(item.url || ""));
-        div.appendChild(t); div.appendChild(m);
-        div.onclick = function () { playVideo(item); };
-        listEl.appendChild(div);
-      })(items[i]);
+      (function (idx) {
+        var it = items[idx];
+        var d = document.createElement("div");
+        d.className = "item" + (idx === selIdx ? " sel" : "");
+        var bar = document.createElement("div"); bar.className = "bar";
+        var t = document.createElement("div"); t.className = "t"; t.appendChild(document.createTextNode(titleOf(it)));
+        var m = document.createElement("div"); m.className = "m"; m.appendChild(document.createTextNode(it.url || ""));
+        var b = document.createElement("div"); b.className = "badges";
+        var saved = parseFloat(store(resumeKey(it.url)) || "0");
+        if (saved > 10) { var r = document.createElement("span"); r.className = "badge"; r.appendChild(document.createTextNode("Resume " + fmt(saved))); b.appendChild(r); }
+        if (it.srt) { var s = document.createElement("span"); s.className = "badge"; s.appendChild(document.createTextNode("SUB")); b.appendChild(s); }
+        d.appendChild(bar); d.appendChild(t); d.appendChild(m); d.appendChild(b);
+        d.onclick = function () { selIdx = idx; openPlayer(items[idx]); };
+        box.appendChild(d);
+      })(i);
     }
-    if (!hadFocus && listEl.firstChild) { try { listEl.firstChild.focus(); } catch (e) {} }
+    scrollToSel();
   }
-
+  function scrollToSel() {
+    var box = $("list"), nodes = box.childNodes;
+    if (!nodes[selIdx] || !nodes[selIdx].offsetTop && selIdx > 0) return;
+    var el = nodes[selIdx], top = el.offsetTop, h = el.offsetHeight, view = box.clientHeight;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + h > box.scrollTop + view) box.scrollTop = top + h - view + 4;
+  }
+  function moveSel(d) {
+    if (!items.length) return;
+    selIdx = (selIdx + d + items.length) % items.length;
+    var nodes = $("list").childNodes;
+    for (var i = 0; i < nodes.length; i++) nodes[i].className = "item" + (i === selIdx ? " sel" : "");
+    scrollToSel();
+  }
   setInterval(fetchVideos, 3000);
   fetchVideos();
 
-  /* ---------------- Subtitles ---------------- */
-  function parseSrt(srtText) {
-    var result = [];
-    if (!srtText) return result;
-    var blocks = srtText.replace(/\r/g, "").replace(/^\uFEFF/, "").trim().split(/\n\s*\n/);
-    for (var i = 0; i < blocks.length; i++) {
-      var lines = blocks[i].split("\n");
-      var ti = -1;
-      for (var k = 0; k < lines.length && k < 3; k++) { if (lines[k].indexOf("-->") !== -1) { ti = k; break; } }
-      if (ti === -1) continue;
-      var times = lines[ti].split("-->");
-      if (times.length === 2) {
-        result.push({ start: timeToSec(times[0]), end: timeToSec(times[1]), text: lines.slice(ti + 1).join("\n") });
-      }
-    }
-    return result;
-  }
+  /* ======================= SUBTITLES ======================= */
   function timeToSec(t) {
-    var parts = t.trim().split(" ")[0].replace(",", ".").split(":");
+    var parts = t.replace(/^\s+|\s+$/g, "").split(" ")[0].replace(",", ".").split(":");
     if (parts.length === 2) return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
     if (parts.length !== 3) return 0;
     return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
   }
-  function srtToVtt(srt) {
-    var t = srt.replace(/\r/g, "").replace(/^\uFEFF/, "");
-    if (t.indexOf("WEBVTT") === 0) return t;
-    return "WEBVTT\n\n" + t.replace(/(\d+:\d+:\d+),(\d+)/g, "$1.$2");
-  }
-
-  /* Native <track> = fallback that the browser's own fullscreen player can show */
-  function addNativeTrack(srt) {
-    removeNativeTrack();
-    if (!srt) return;
-    try {
-      var tr = document.createElement("track");
-      tr.kind = "subtitles"; tr.label = "Subtitles"; tr.srclang = "en";
-      tr.src = "data:text/vtt;charset=utf-8," + encodeURIComponent(srtToVtt(srt));
-      player.appendChild(tr);
-      subTrackEl = tr;
-      setNativeMode(false);
-    } catch (e) {}
-  }
-  function removeNativeTrack() {
-    if (subTrackEl && subTrackEl.parentNode) subTrackEl.parentNode.removeChild(subTrackEl);
-    subTrackEl = null;
-  }
-  function setNativeMode(show) {
-    setTimeout(function () {
-      try {
-        if (player.textTracks && player.textTracks.length) {
-          for (var i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = (show && subsEnabled) ? "showing" : "hidden";
-        }
-      } catch (e) {}
-    }, 50);
-  }
-
-  function showSubAt(cur) {
-    if (!subsEnabled || parsedSubs.length === 0 || inNativeFs) { if (subBox.innerHTML) subBox.innerHTML = ""; return; }
-    var found = "";
-    for (var i = 0; i < parsedSubs.length; i++) {
-      if (cur >= parsedSubs[i].start && cur <= parsedSubs[i].end) { found = parsedSubs[i].text; break; }
+  function parseSrt(text) {
+    var out = [];
+    if (!text) return out;
+    var blocks = text.replace(/\r/g, "").replace(/^\uFEFF/, "").replace(/^\s+|\s+$/g, "").split(/\n\s*\n/);
+    for (var i = 0; i < blocks.length; i++) {
+      var lines = blocks[i].split("\n"), ti = -1;
+      for (var k = 0; k < lines.length && k < 3; k++) { if (lines[k].indexOf("-->") !== -1) { ti = k; break; } }
+      if (ti === -1) continue;
+      var tm = lines[ti].split("-->");
+      if (tm.length === 2) out.push({ start: timeToSec(tm[0]), end: timeToSec(tm[1]), text: lines.slice(ti + 1).join("\n") });
     }
-    if (!found) { if (subBox.innerHTML) subBox.innerHTML = ""; return; }
+    return out;
+  }
+  var lastSubText = null;
+  function showSubAt(t) {
+    var found = "";
+    if (subsOn && parsedSubs.length) {
+      for (var i = 0; i < parsedSubs.length; i++) { if (t >= parsedSubs[i].start && t <= parsedSubs[i].end) { found = parsedSubs[i].text; break; } }
+    }
+    if (found === lastSubText) return;
+    lastSubText = found;
+    subsEl.innerHTML = "";
+    if (!found) return;
     var span = document.createElement("span");
     var lines = found.replace(/<[^>]+>/g, "").split("\n");
     for (var j = 0; j < lines.length; j++) {
       if (j > 0) span.appendChild(document.createElement("br"));
       span.appendChild(document.createTextNode(lines[j]));
     }
-    subBox.innerHTML = "";
-    subBox.appendChild(span);
+    subsEl.appendChild(span);
+  }
+  function applySubSize() {
+    var h = playerEl.clientHeight || window.innerHeight || 720;
+    subsEl.style.fontSize = Math.round(h * SUB_FACTOR[subSizeIdx]) + "px";
   }
 
-  /* ---------------- Player ---------------- */
-  function playVideo(item) {
-    currentItem = item;
-    playerOpen = true;
-    overlay.style.display = "block";
-    subBox.innerHTML = "";
-    $("now-title").innerText = titleFor(item);
-    $("hint").style.display = "none";
-    $("seek-fill").style.width = "0%";
-    $("t-cur").innerText = "00:00"; $("t-tot").innerText = "00:00";
-    inNativeFs = false;
+  /* ======================= VIDEO LAYOUT (aspect / zoom) ======================= */
+  function layoutVideo() {
+    var W = playerEl.clientWidth, H = playerEl.clientHeight;
+    if (!W || !H) return;
+    var vw = v.videoWidth, vh = v.videoHeight, w = W, h = H, va, ar;
+    if (vw && vh) {
+      va = vw / vh;
+      if (scaleIdx === 0) { if (W / H > va) { h = H; w = H * va; } else { w = W; h = W / va; } }
+      else if (scaleIdx === 1 || scaleIdx === 2) {
+        ar = scaleIdx === 1 ? 16 / 9 : 4 / 3;
+        if (W / H > ar) { h = H; w = H * ar; } else { w = W; h = W / ar; }
+      }
+      else if (scaleIdx === 3) { w = W; h = H; }
+      else if (scaleIdx === 4) { if (W / H > va) { w = W; h = W / va; } else { h = H; w = H * va; } }
+      else if (scaleIdx === 5) { w = vw; h = vh; }
+    }
+    v.style.width = Math.round(w) + "px";
+    v.style.height = Math.round(h) + "px";
+    v.style.left = Math.round((W - w) / 2) + "px";
+    v.style.top = Math.round((H - h) / 2) + "px";
+  }
 
-    parsedSubs = parseSrt(item.srt);
-    subsEnabled = parsedSubs.length > 0;
-    $("b-sub").innerText = parsedSubs.length > 0 ? "Subs: On" : "Subs: None";
-    addNativeTrack(item.srt);
+  /* ======================= PLAYER ======================= */
+  function setIcon(box, name) { $(box).innerHTML = svg(name); }
 
-    resumeTo = parseFloat(store(resumeKey(item.url)) || "0");
-    player.src = item.url;
-    try { player.load(); } catch (e) {}
-    var p = player.play();
+  function openPlayer(it) {
+    cur = it; mode = "player";
+    $("home").style.display = "none";
+    playerEl.style.display = "block";
+    $("title").innerHTML = "";
+    $("title").appendChild(document.createTextNode(titleOf(it)));
+    parsedSubs = parseSrt(it.srt); subsOn = parsedSubs.length > 0; lastSubText = null; subsEl.innerHTML = "";
+    scaleIdx = 0; speedIdx = 2; updateAspectBtn(); applySubSize(); layoutVideo();
+    resumeTo = parseFloat(store(resumeKey(it.url)) || "0");
+    $("seekfill").style.width = "0%"; $("tcur").innerHTML = "00:00"; $("btotal").innerHTML = showRemaining ? "-00:00" : "00:00";
+    setIcon("bplay", "pause");
+
+    // Try the link as it is, then (for links without .mkv / .mp4) hint other video types. Upgrade http->https on https pages.
+    var urls = [it.url];
+    if (location.protocol === "https:" && /^http:\/\//i.test(it.url)) urls = [it.url.replace(/^http:/i, "https:"), it.url];
+    var types = [null, "video/mp4", "video/webm", "video/x-matroska"];
+    attempts = [];
+    for (var a = 0; a < urls.length; a++) for (var b = 0; b < types.length; b++) attempts.push({ url: urls[a], type: types[b] });
+    attemptIdx = -1; failedAttempt = -1; loadedOk = false;
+    tryNext();
+    showOsd("bplay");
+  }
+
+  function tryNext() {
+    attemptIdx++;
+    if (attemptIdx >= attempts.length) { showInfo("Cannot play this video. This browser may not support its format.", 7000); spinOff(); return; }
+    var at = attempts[attemptIdx];
+    while (v.firstChild) v.removeChild(v.firstChild);
+    if (at.type === null) {
+      v.src = at.url;
+    } else {
+      v.removeAttribute("src");
+      var s = document.createElement("source");
+      s.src = at.url; s.type = at.type;
+      s.addEventListener("error", onSrcError, false);
+      v.appendChild(s);
+    }
+    spinOn();
+    try { v.load(); } catch (e) {}
+    var p = v.play();
     if (p && p.catch) p.catch(function () {});
-    $("play-btn").innerText = "Pause";
-    showControls();
-    try { $("play-btn").focus(); } catch (e) {}
   }
+  function onSrcError() {
+    if (loadedOk) { if (v.error) showInfo("Playback error", 4000); return; }
+    if (failedAttempt === attemptIdx) return;
+    failedAttempt = attemptIdx;
+    tryNext();
+  }
+  v.addEventListener("error", onSrcError, false);
 
-  player.addEventListener("loadedmetadata", function () {
-    if (resumeTo > 10 && resumeTo < player.duration - 15) {
-      try { player.currentTime = resumeTo; toast("Resumed at " + formatTime(resumeTo)); } catch (e) {}
+  v.addEventListener("loadedmetadata", function () {
+    loadedOk = true;
+    layoutVideo();
+    try { v.playbackRate = SPEED_VALUES[speedIdx]; } catch (e) {}
+    if (resumeTo > 10 && v.duration && resumeTo < v.duration - 15) {
+      try { v.currentTime = resumeTo; showInfo("Resumed at " + fmt(resumeTo), 2500); } catch (e) {}
     }
     resumeTo = 0;
-    var sel = $("audio-select");
-    sel.innerHTML = "";
-    if (player.audioTracks && player.audioTracks.length > 1) {
-      for (var j = 0; j < player.audioTracks.length; j++) {
-        var a = player.audioTracks[j];
-        var o = document.createElement("option");
-        o.value = j; o.text = "Audio " + (j + 1) + ": " + (a.label || a.language || "Track");
-        if (a.enabled) o.selected = true;
-        sel.appendChild(o);
-      }
-    } else {
-      sel.innerHTML = "<option>Audio: Default</option>";
-    }
-  });
-
-  player.addEventListener("timeupdate", function () {
-    var cur = player.currentTime, dur = player.duration;
-    $("t-cur").innerText = formatTime(cur);
-    $("t-tot").innerText = formatTime(dur);
-    if (dur > 0) $("seek-fill").style.width = Math.min(100, (cur / dur) * 100) + "%";
-    showSubAt(cur);
+  }, false);
+  v.addEventListener("playing", function () {
+    spinOff(); layoutVideo();
+    clearTimeout(audioTimer);
+    audioTimer = setTimeout(checkAudio, 4500);
+  }, false);
+  v.addEventListener("waiting", function () { if (mode === "player") spinOn(); }, false);
+  v.addEventListener("canplay", spinOff, false);
+  v.addEventListener("pause", function () { setIcon("bplay", "play"); }, false);
+  v.addEventListener("play", function () { setIcon("bplay", "pause"); }, false);
+  v.addEventListener("ended", function () { if (cur) store(resumeKey(cur.url), null); closePlayer(); }, false);
+  v.addEventListener("timeupdate", function () {
+    if (mode !== "player") return;
+    var t = v.currentTime, d = v.duration;
+    if (pendingSeek < 0) setTimes(t, d);
+    showSubAt(t);
     var now = new Date().getTime();
-    if (currentItem && now - lastSave > 5000 && cur > 10) {
+    if (cur && now - lastSave > 5000 && t > 10 && d > 0) {
       lastSave = now;
-      if (dur > 0 && cur > dur - 20) store(resumeKey(currentItem.url), null);
-      else store(resumeKey(currentItem.url), String(Math.floor(cur)));
+      if (t > d - 20) store(resumeKey(cur.url), null); else store(resumeKey(cur.url), String(Math.floor(t)));
     }
-  });
-  player.addEventListener("ended", function () {
-    if (currentItem) store(resumeKey(currentItem.url), null);
-    closePlayer();
-  });
-  player.addEventListener("error", function () { toast("Cannot play this video"); });
-  player.addEventListener("pause", function () { $("play-btn").innerText = "Play"; });
-  player.addEventListener("play", function () { $("play-btn").innerText = "Pause"; });
+  }, false);
 
-  /* Detect the browser throwing the video into its own fullscreen player */
-  function nativeFsChanged(entering) {
-    inNativeFs = entering;
-    if (entering) {
-      subBox.innerHTML = "";
-      setNativeMode(true);
-      $("hint").style.display = "block";
-    } else {
-      setNativeMode(false);
-      $("hint").style.display = "none";
+  // Some TV browsers cannot decode the audio (Opus, AC3, DTS): the picture plays but there is no sound. Tell the person.
+  function checkAudio() {
+    if (mode !== "player" || !cur || v.paused || v.currentTime < 2) return;
+    var bytes = v.webkitAudioDecodedByteCount;
+    if (typeof bytes === "number" && bytes === 0 && !v.muted && v.volume > 0) {
+      showInfo("No sound: this TV browser cannot play this audio format (Opus / AC3 / DTS). Use a file with AAC audio, or the TV app.", 10000);
+    } else if (v.mozHasAudio === false) {
+      showInfo("No sound: this browser cannot play this audio format.", 8000);
     }
   }
-  player.addEventListener("webkitbeginfullscreen", function () { nativeFsChanged(true); });
-  player.addEventListener("webkitendfullscreen", function () { nativeFsChanged(false); });
-  function fsElement() {
-    return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
-  }
-  function onFsChange() {
-    var el = fsElement();
-    nativeFsChanged(!!el && el === player);   // page-level fullscreen (overlay) keeps our own subtitles
-  }
-  document.addEventListener("fullscreenchange", onFsChange);
-  document.addEventListener("webkitfullscreenchange", onFsChange);
-  document.addEventListener("mozfullscreenchange", onFsChange);
 
-  function togglePlay() {
-    if (player.paused) { player.play(); toast("Play"); } else { player.pause(); toast("Paused"); }
+  function setTimes(t, d) {
+    $("tcur").innerHTML = fmt(t);
+    $("btotal").innerHTML = d > 0 ? (showRemaining ? "-" + fmt(d - t) : fmt(d)) : "00:00";
+    if (d > 0) $("seekfill").style.width = Math.min(100, (t / d) * 100) + "%";
   }
-  function skip(sec) {
-    var d = player.duration || 0;
-    var t = Math.max(0, player.currentTime + sec);
-    if (d > 0 && t > d - 1) t = d - 1;
-    try { player.currentTime = t; } catch (e) {}
-    toast((sec < 0 ? "-" : "+") + Math.abs(sec) + "s  " + formatTime(t));
-  }
-  function toggleSubs() {
-    if (parsedSubs.length === 0) { toast("No subtitles"); return; }
-    subsEnabled = !subsEnabled;
-    $("b-sub").innerText = subsEnabled ? "Subs: On" : "Subs: Off";
-    if (!subsEnabled) subBox.innerHTML = "";
-    toast(subsEnabled ? "Subtitles on" : "Subtitles off");
-  }
-  function toggleSubSize() {
-    var big = (" " + overlay.className + " ").indexOf(" sub-big ") === -1;
-    overlay.className = big ? "sub-big" : "";
-    toast(big ? "Subtitle size: Big" : "Subtitle size: Normal");
-  }
-  function changeAudio() {
-    var val = parseInt($("audio-select").value, 10);
-    if (player.audioTracks && !isNaN(val)) {
-      for (var i = 0; i < player.audioTracks.length; i++) player.audioTracks[i].enabled = (i === val);
-    }
-  }
-  function toggleFullScreen() {
-    /* fullscreen the whole overlay (not the video) so our controls and subtitles stay visible */
-    if (!fsElement()) {
-      if (overlay.requestFullscreen) overlay.requestFullscreen();
-      else if (overlay.webkitRequestFullscreen) overlay.webkitRequestFullscreen();
-      else if (overlay.mozRequestFullScreen) overlay.mozRequestFullScreen();
-      else if (overlay.msRequestFullscreen) overlay.msRequestFullscreen();
-      else toast("Fullscreen not supported");
-    } else {
-      if (document.exitFullscreen) document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
-    }
-  }
+
   function closePlayer() {
-    try { if (fsElement()) { if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); } } catch (e) {}
-    if (currentItem && player.currentTime > 10 && player.duration && player.currentTime < player.duration - 20) {
-      store(resumeKey(currentItem.url), String(Math.floor(player.currentTime)));
+    if (cur && v.currentTime > 10 && v.duration && v.currentTime < v.duration - 20) store(resumeKey(cur.url), String(Math.floor(v.currentTime)));
+    try { v.pause(); } catch (e) {}
+    while (v.firstChild) v.removeChild(v.firstChild);
+    v.removeAttribute("src");
+    try { v.load(); } catch (e) {}
+    clearTimeout(osdTimer); clearTimeout(seekTimer); clearTimeout(audioTimer);
+    closeMenu(true);
+    osdEl.style.display = "none"; osdVisible = false;
+    $("mini").style.display = "none"; infoEl.style.display = "none";
+    spinOff(); subsEl.innerHTML = "";
+    pendingSeek = -1;
+    playerEl.style.display = "none";
+    $("home").style.display = "block";
+    mode = "home"; cur = null; lastJson = "";
+    fetchVideos(); renderList();
+  }
+
+  /* ---------- feedback ---------- */
+  function spinOn() { $("spin").style.display = "block"; }
+  function spinOff() { $("spin").style.display = "none"; }
+  function showInfo(text, ms) {
+    infoEl.innerHTML = ""; infoEl.appendChild(document.createTextNode(text));
+    infoEl.style.display = "block";
+    clearTimeout(infoTimer);
+    infoTimer = setTimeout(function () { infoEl.style.display = "none"; }, ms || 2000);
+  }
+  var flashTimers = {};
+  function flash(id) {
+    var el = $(id);
+    if (flashTimers[id]) { clearTimeout(flashTimers[id][0]); clearTimeout(flashTimers[id][1]); }
+    el.style.display = "block"; el.style.opacity = "1";
+    var t1 = setTimeout(function () { el.style.opacity = "0"; }, 650);
+    var t2 = setTimeout(function () { el.style.display = "none"; }, 1000);
+    flashTimers[id] = [t1, t2];
+  }
+  function showMini(t, d) {
+    var m = $("mini");
+    m.style.display = "block";
+    $("mcur").innerHTML = fmt(t); $("mtot").innerHTML = fmt(d);
+    $("mfill").style.width = (d > 0 ? Math.min(100, t / d * 100) : 0) + "%";
+    clearTimeout(miniTimer);
+    miniTimer = setTimeout(function () { m.style.display = "none"; }, 1600);
+  }
+
+  /* ---------- play / seek ---------- */
+  function togglePlay() {
+    if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); $("fc").innerHTML = svg("play"); }
+    else { v.pause(); $("fc").innerHTML = svg("pause"); }
+    flash("fc");
+  }
+  function seekBy(delta, held) {
+    var d = v.duration;
+    if (!d || isNaN(d)) return;
+    var now = new Date().getTime();
+    seekRepeat = (held && now - lastSeekKey < 300) ? seekRepeat + 1 : 0;
+    lastSeekKey = now;
+    var mult = seekRepeat > 12 ? 8 : (seekRepeat > 5 ? 4 : (seekRepeat > 2 ? 2 : 1));
+    if (pendingSeek < 0) pendingSeek = v.currentTime;
+    pendingSeek = Math.max(0, Math.min(d - 1, pendingSeek + delta * mult));
+    setTimes(pendingSeek, d);
+    flash(delta < 0 ? "fl" : "fr");
+    if (!osdVisible) showMini(pendingSeek, d);
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(function () {
+      try { v.currentTime = pendingSeek; } catch (e) {}
+      pendingSeek = -1;
+    }, 450);
+  }
+
+  /* ---------- controls (OSD) ---------- */
+  var NAV = {
+    bback: { r: "baspect", d: "seek" },
+    baspect: { l: "bback", r: "bzoom", d: "seek" },
+    bzoom: { l: "baspect", r: "baa", d: "seek" },
+    baa: { l: "bzoom", r: "bgear", d: "seek" },
+    bgear: { l: "baa", d: "seek" },
+    seek: { u: "baspect", d: "bplay" },
+    btotal: { l: "seek", u: "bgear", d: "bfwd" },
+    baudio: { r: "bcc", u: "seek" },
+    bcc: { l: "baudio", r: "brew", u: "seek" },
+    brew: { l: "bcc", r: "bplay", u: "seek" },
+    bplay: { l: "brew", r: "bfwd", u: "seek" },
+    bfwd: { l: "bplay", u: "btotal" }
+  };
+  function setFocus(id) {
+    var old = $(focusId); if (old) old.className = old.className.replace(/\sf\b/g, "").replace(/^f$/, "");
+    focusId = id;
+    var el = $(id); if (el && el.className.indexOf(" f") === -1) el.className += " f";
+  }
+  function showOsd(focus) {
+    osdEl.style.display = "block"; osdVisible = true;
+    $("mini").style.display = "none";
+    subsEl.style.bottom = "24%";
+    setFocus(focus || focusId);
+    resetOsdTimer();
+  }
+  function hideOsd() {
+    if (menuOpen) return;
+    osdEl.style.display = "none"; osdVisible = false;
+    subsEl.style.bottom = "9%";
+  }
+  function resetOsdTimer() {
+    clearTimeout(osdTimer);
+    if (!menuOpen) osdTimer = setTimeout(hideOsd, 5500);
+  }
+  function updateAspectBtn() {
+    $("baspect").innerHTML = '<div class="tx" style="font-size:.95rem">' + SCALE_LABELS[scaleIdx] + '</div>';
+  }
+  function activate(id) {
+    if (id === "bback") closePlayer();
+    else if (id === "baspect") openAspectMenu();
+    else if (id === "bzoom") openZoomMenu();
+    else if (id === "baa") openSubSizeMenu();
+    else if (id === "bgear") openSettingsMenu();
+    else if (id === "baudio") openAudioMenu();
+    else if (id === "bcc") openSubsMenu();
+    else if (id === "brew") seekBy(-10, false);
+    else if (id === "bplay" || id === "seek") togglePlay();
+    else if (id === "bfwd") seekBy(10, false);
+    else if (id === "btotal") {
+      showRemaining = !showRemaining; store("remaining", showRemaining ? "1" : "0");
+      setTimes(v.currentTime, v.duration);
     }
-    player.pause();
-    removeNativeTrack();
-    player.removeAttribute("src");
-    try { player.load(); } catch (e) {}
-    subBox.innerHTML = "";
-    overlay.style.display = "none";
-    playerOpen = false;
-    inNativeFs = false;
-    currentItem = null;
-    lastJson = "";            // force list refresh (updates Resume badges)
-    fetchVideos();
-    if (listEl.firstChild) { try { listEl.firstChild.focus(); } catch (e) {} }
+    resetOsdTimer();
   }
 
-  /* ---------------- Controls show / hide ---------------- */
-  function controlsVisible() { return $("bottom-bar").style.display !== "none"; }
-  function showControls() {
-    $("bottom-bar").style.display = "block";
-    $("top-bar").style.display = "block";
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(hideControls, 5000);
+  /* ---------- popup menu ---------- */
+  function openMenu(title, icon, labels, selected, fromTop, cb) {
+    menuReturn = focusId;
+    menuLabels = labels; menuCb = cb; menuSel = selected >= 0 ? selected : 0; menuSelected = selected;
+    menuEl.className = fromTop ? "top" : "bottom";
+    menuOpen = true;
+    clearTimeout(osdTimer);
+    drawMenu(title, icon);
+    menuTitle = title; menuIcon = icon;
+    menuEl.style.display = "block";
   }
-  function hideControls() {
-    $("bottom-bar").style.display = "none";
-    $("top-bar").style.display = "none";
-    try { document.activeElement.blur(); } catch (e) {}
+  var menuTitle = "", menuIcon = "", menuSelected = -1;
+  function drawMenu() {
+    var h = '<div class="hd">' + svg(menuIcon) + menuTitle + '</div>';
+    for (var i = 0; i < menuLabels.length; i++) {
+      h += '<div class="row' + (i === menuSel ? " f" : "") + '"><span class="dot' + (i === menuSelected ? " on" : "") + '"></span>' +
+           menuLabels[i].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</div>';
+    }
+    menuEl.innerHTML = h;
+  }
+  function closeMenu(silent) {
+    menuOpen = false; menuEl.style.display = "none";
+    if (!silent) { setFocus(menuReturn); resetOsdTimer(); }
+  }
+  function menuPick() {
+    var i = menuSel, cb = menuCb;
+    closeMenu(false);
+    if (cb) cb(i);
+  }
+  function openAspectMenu() {
+    openMenu("Aspect ratio", "zoom", ASPECT_NAMES, indexOf(ASPECT_MAP, scaleIdx), true, function (i) {
+      scaleIdx = ASPECT_MAP[i]; layoutVideo(); updateAspectBtn(); showInfo(ASPECT_NAMES[i]);
+    });
+  }
+  function openZoomMenu() {
+    openMenu("Zoom", "zoom", ZOOM_NAMES, indexOf(ZOOM_MAP, scaleIdx), true, function (i) {
+      scaleIdx = ZOOM_MAP[i]; layoutVideo(); updateAspectBtn(); showInfo(ZOOM_NAMES[i]);
+    });
+  }
+  function openSubSizeMenu() {
+    openMenu("Subtitle size", "cc", SUB_NAMES, subSizeIdx, true, function (i) {
+      subSizeIdx = i; store("subsize", String(i)); applySubSize(); showInfo("Subtitle size: " + SUB_NAMES[i]);
+    });
+  }
+  function openSettingsMenu() {
+    openMenu("Settings", "gear", ["Playback speed: " + SPEED_NAMES[speedIdx]], -1, true, function () { openSpeedMenu(); });
+  }
+  function openSpeedMenu() {
+    openMenu("Playback speed", "gear", SPEED_NAMES, speedIdx, true, function (i) {
+      speedIdx = i; try { v.playbackRate = SPEED_VALUES[i]; } catch (e) {} showInfo("Speed " + SPEED_NAMES[i]);
+    });
+  }
+  function openSubsMenu() {
+    if (!parsedSubs.length) { showInfo("No subtitles for this video"); return; }
+    openMenu("Subtitles", "cc", ["Off", "Subtitle file (SRT)"], subsOn ? 1 : 0, false, function (i) {
+      subsOn = (i === 1); lastSubText = null; showSubAt(v.currentTime);
+    });
+  }
+  function openAudioMenu() {
+    var tr = v.audioTracks;
+    if (tr && tr.length > 1) {
+      var names = [], sel = 0;
+      for (var i = 0; i < tr.length; i++) { names.push((tr[i].label || tr[i].language || "Track " + (i + 1))); if (tr[i].enabled) sel = i; }
+      openMenu("Audio", "audio", names, sel, false, function (k) { for (var j = 0; j < tr.length; j++) tr[j].enabled = (j === k); });
+    } else {
+      showInfo("This browser cannot switch audio tracks");
+    }
+  }
+  function indexOf(arr, val) { for (var i = 0; i < arr.length; i++) if (arr[i] === val) return i; return -1; }
+
+  /* ---------- mouse support for buttons ---------- */
+  var ids = ["bback", "baspect", "bzoom", "baa", "bgear", "baudio", "bcc", "brew", "bplay", "bfwd", "btotal"];
+  for (var q = 0; q < ids.length; q++) {
+    (function (id) { $(id).onclick = function (e) { setFocus(id); activate(id); if (e && e.stopPropagation) e.stopPropagation(); }; })(ids[q]);
+  }
+  $("seek").onclick = function () { setFocus("seek"); togglePlay(); };
+
+  /* ======================= REMOTE KEYS ======================= */
+  function keyName(k) {
+    if (k === 37) return "left"; if (k === 38) return "up"; if (k === 39) return "right"; if (k === 40) return "down";
+    if (k === 13 || k === 29443 || k === 65376 || k === 32) return "ok";
+    if (k === 8 || k === 27 || k === 461 || k === 10009 || k === 4 || k === 166 || k === 10182) return "back";
+    if (k === 415 || k === 179 || k === 85) return "play";      // play / play-pause
+    if (k === 19) return "pause";
+    if (k === 413) return "stop";
+    if (k === 412 || k === 89) return "rew";
+    if (k === 417 || k === 90) return "ff";
+    if (k === 403) return "red"; if (k === 404) return "green"; if (k === 405) return "yellow"; if (k === 406) return "blue";
+    return "";
   }
 
-  $("b-back").onclick = closePlayer;
-  $("b-rew").onclick = function () { skip(-15); };
-  $("b-fwd").onclick = function () { skip(15); };
-  $("play-btn").onclick = togglePlay;
-  $("b-sub").onclick = toggleSubs;
-  $("b-size").onclick = toggleSubSize;
-  $("b-full").onclick = toggleFullScreen;
-  $("audio-select").onchange = changeAudio;
-  overlay.onclick = function (e) { if (e.target === overlay || e.target === player) { if (controlsVisible()) hideControls(); else showControls(); } };
-
-  /* ---------------- TV remote keys ---------------- */
   document.addEventListener("keydown", function (e) {
-    var k = e.keyCode;
+    var k = keyName(e.keyCode || e.which), used = true;
+    if (!k) return;
 
-    if (!playerOpen) {
-      if (k === 38 || k === 40) {                       // UP / DOWN in the list
-        var nodes = listEl.getElementsByClassName("video-item");
-        if (!nodes.length) return;
-        var idx = -1;
-        for (var i = 0; i < nodes.length; i++) { if (nodes[i] === document.activeElement) idx = i; }
-        idx = (k === 40) ? Math.min(nodes.length - 1, idx + 1) : Math.max(0, idx - 1);
-        nodes[idx].focus();
-        e.preventDefault();
-      } else if (k === 13 && document.activeElement && document.activeElement.className === "video-item") {
-        document.activeElement.click();
-        e.preventDefault();
+    if (mode === "home") {
+      if (k === "down") moveSel(1);
+      else if (k === "up") moveSel(-1);
+      else if (k === "ok" || k === "play") { if (items[selIdx]) openPlayer(items[selIdx]); }
+      else used = false;
+    }
+    else if (menuOpen) {
+      if (k === "down") { menuSel = Math.min(menuLabels.length - 1, menuSel + 1); drawMenu(); }
+      else if (k === "up") { menuSel = Math.max(0, menuSel - 1); drawMenu(); }
+      else if (k === "ok") menuPick();
+      else if (k === "back") closeMenu(false);
+      else if (k === "left" || k === "right") { /* keep inside the menu */ }
+      else used = false;
+    }
+    else {
+      var typical = true;
+      if (k === "play" || k === "pause") { togglePlay(); }
+      else if (k === "stop") closePlayer();
+      else if (k === "rew") seekBy(-10, e.repeat);
+      else if (k === "ff") seekBy(10, e.repeat);
+      else if (k === "red") { showOsd(); openAudioMenu(); }
+      else if (k === "green") { showOsd(); openSubsMenu(); }
+      else if (k === "yellow") { showOsd(); openAspectMenu(); }
+      else if (k === "blue") { showOsd(); openZoomMenu(); }
+      else typical = false;
+
+      if (!typical) {
+        if (!osdVisible) {
+          // Controls hidden: LEFT/RIGHT seek, OK pause/play, UP/DOWN show controls, BACK exit
+          if (k === "left") seekBy(-10, true);
+          else if (k === "right") seekBy(10, true);
+          else if (k === "ok") togglePlay();
+          else if (k === "up" || k === "down") showOsd("bplay");
+          else if (k === "back") closePlayer();
+        } else {
+          // Controls visible: move with arrows, OK activates, BACK hides controls
+          resetOsdTimer();
+          if (k === "back") hideOsd();
+          else if (k === "ok") activate(focusId);
+          else if (focusId === "seek" && (k === "left" || k === "right")) seekBy(k === "left" ? -10 : 10, true);
+          else {
+            var nav = NAV[focusId], dir = (k === "left") ? "l" : (k === "right") ? "r" : (k === "up") ? "u" : "d";
+            if (nav && nav[dir]) setFocus(nav[dir]);
+          }
+        }
       }
-      return;
     }
+    if (used && e.preventDefault) e.preventDefault();
+  }, false);
 
-    // Player is open
-    if (k === 27 || k === 8 || k === 461 || k === 10009 || k === 4) {   // Back keys (Esc, Backspace, webOS, Tizen, Android)
-      if (controlsVisible()) hideControls(); else closePlayer();
-      e.preventDefault();
-      return;
-    }
-    if (k === 415 || k === 19 || k === 179 || k === 85) { togglePlay(); e.preventDefault(); return; }   // play/pause media keys
-    if (k === 412 || k === 89) { skip(-15); e.preventDefault(); return; }                                // rewind
-    if (k === 417 || k === 90) { skip(15); e.preventDefault(); return; }                                 // fast forward
-    if (k === 413) { closePlayer(); e.preventDefault(); return; }                                        // stop
-
-    if (!controlsVisible()) {
-      // Controls hidden: LEFT/RIGHT seek, OK play/pause, UP/DOWN show controls
-      if (k === 37) { skip(-15); e.preventDefault(); }
-      else if (k === 39) { skip(15); e.preventDefault(); }
-      else if (k === 13) { togglePlay(); e.preventDefault(); }
-      else if (k === 38 || k === 40) { showControls(); try { $("play-btn").focus(); } catch (x) {} e.preventDefault(); }
-      return;
-    }
-
-    // Controls visible: move between buttons with LEFT/RIGHT
-    showControls();
-    if (k === 37 || k === 39) {
-      var btns = $("bottom-bar").querySelectorAll(".btn");
-      var cur = -1;
-      for (var b = 0; b < btns.length; b++) { if (btns[b] === document.activeElement) cur = b; }
-      if (cur === -1) cur = 2;
-      cur = (k === 39) ? Math.min(btns.length - 1, cur + 1) : Math.max(0, cur - 1);
-      btns[cur].focus();
-      e.preventDefault();
-    } else if (k === 13 && document.activeElement && document.activeElement.className.indexOf("btn") !== -1 && document.activeElement.tagName !== "SELECT") {
-      document.activeElement.click();
-      e.preventDefault();
-    } else if (k === 38 || k === 40) {
-      e.preventDefault();
-    }
-  });
+  fitUi();
+})();
 </script>
 </body>
 </html>
