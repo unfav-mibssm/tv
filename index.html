@@ -82,6 +82,7 @@
     cursor: pointer;
   }
   .ghost:active { background: rgba(255,255,255,0.12); }
+  .ghost:disabled { opacity: 0.6; cursor: default; }
 
   .file {
     display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
@@ -90,10 +91,46 @@
   }
   .file.has { border-style: solid; border-color: var(--accent); color: var(--text); }
   .file svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
-  .file span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* full name shown, wraps instead of cutting off */
+  .file span { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35; }
   .file .x { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 0;
     background: rgba(255,255,255,0.12); color: #fff; font-size: 15px; cursor: pointer; display: none; }
   .file.has .x { display: block; }
+
+  /* online subtitle search */
+  .or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted);
+    font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; font-weight: 700; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .sub-status { font-size: 13px; color: var(--muted); margin: 10px 2px 0; min-height: 0; }
+  .sub-status.err { color: var(--err); }
+  .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: flex-end; justify-content: center;
+    background: rgba(0,0,0,0.65); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .modal.open { display: flex; }
+  .sheet { width: 100%; max-width: 480px; max-height: 85vh; display: flex; flex-direction: column;
+    background: #14141b; border: 1px solid var(--border); border-bottom: 0;
+    border-radius: 22px 22px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,0.6);
+    padding-bottom: env(safe-area-inset-bottom); animation: up .22s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sheet-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
+  .sheet-head .tt { flex: 1; min-width: 0; }
+  .sheet-head b { display: block; font-size: 16px; }
+  .sheet-head small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .sheet-head .close { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0;
+    background: rgba(255,255,255,0.10); color: #fff; font-size: 20px; cursor: pointer; }
+  .sub-results { overflow-y: auto; padding: 0 14px 16px; -webkit-overflow-scrolling: touch; }
+  .sub {
+    padding: 11px 13px; margin-bottom: 6px; border-radius: 12px; cursor: pointer;
+    background: rgba(0,0,0,0.30); border: 1px solid var(--border);
+  }
+  .sub:active { background: rgba(255,255,255,0.09); }
+  .sub.picked { border-color: var(--accent); background: rgba(255,136,0,0.10); }
+  .sub .n { font-size: 14px; font-weight: 600; line-height: 1.35;
+    white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+  .sub .m { margin-top: 5px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tag { padding: 2px 7px; border-radius: 6px; font-weight: 700; font-size: 10px; letter-spacing: 0.4px;
+    background: rgba(255,255,255,0.10); color: var(--text); text-transform: uppercase; }
+  .tag.os { background: rgba(255,136,0,0.22); color: var(--accent2); }
+  .tag.sd { background: rgba(52,211,153,0.18); color: var(--ok); }
 
   .send {
     width: 100%; margin-top: 4px; padding: 16px; border: 0; border-radius: 14px;
@@ -174,6 +211,14 @@
         <button type="button" class="x" id="fileClear">&times;</button>
       </div>
       <input type="file" id="srtFile" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" />
+
+      <div class="or">or find English subtitles</div>
+
+      <div class="row">
+        <input type="text" id="subQuery" placeholder="Movie or show name" autocomplete="off" enterkeyhint="search" />
+        <button class="ghost" type="button" id="subSearchBtn">Search</button>
+      </div>
+      <div class="sub-status" id="subStatus"></div>
     </div>
 
     <button class="send" id="sendBtn" type="button">
@@ -187,6 +232,16 @@
   </div>
 
   <footer>Open the TV app and enter the code shown on screen</footer>
+</div>
+
+<div class="modal" id="subModal">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <div class="tt"><b>Pick a subtitle</b><small id="subModalSub"></small></div>
+      <button class="close" type="button" id="subModalClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="sub-results" id="subResults"></div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -208,10 +263,26 @@
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
 
+  /* ── Subtitle sources config ── */
+  const OS_KEYS = [
+    "OMJJbBucCuXXhW5otJE9QtVYU4KjJB8P",
+    "hdOF9qTu5LNrliZ2GqBufryi0rcpUTtc",
+    "R1HyniBWAlwQlni2K9yYAOnvlUk0TS9j"
+  ];
+  const UA = "mibsam-tvcast v1.0";
+  let keyIdx = 0;
+  const nextKey = () => OS_KEYS[keyIdx++ % OS_KEYS.length];
+
   const $ = (id) => document.getElementById(id);
   const codeEl = $("code"), urlEl = $("videoUrl"), titleEl = $("title");
   const fileEl = $("srtFile"), fileBox = $("fileBox"), fileName = $("fileName");
   const sendBtn = $("sendBtn"), sendText = $("sendText"), card = $("card");
+  const subQuery = $("subQuery"), subSearchBtn = $("subSearchBtn");
+  const subStatus = $("subStatus"), subResults = $("subResults");
+
+  const DEFAULT_FILE_LABEL = "Choose subtitle file";
+  let onlineSrt = "";      // subtitle text downloaded from search
+  let pickToken = 0;       // guards against overlapping downloads
 
   // ---- storage helpers (safe if blocked) ----
   const store = {
@@ -250,7 +321,12 @@
     }
   });
 
-  // ---- subtitle file ----
+  // ---- subtitle file (local) ----
+  function clearOnlinePick() {
+    pickToken++;
+    onlineSrt = "";
+    subResults.querySelectorAll(".sub.picked").forEach((n) => n.classList.remove("picked"));
+  }
   fileBox.addEventListener("click", () => fileEl.click());
   fileEl.addEventListener("change", () => {
     if (fileEl.files.length) {
@@ -260,6 +336,7 @@
         toast("Please choose a .srt or .vtt file", "err");
         return;
       }
+      clearOnlinePick();            // local file replaces any online pick
       fileName.textContent = f.name;
       fileBox.classList.add("has");
     }
@@ -267,9 +344,147 @@
   $("fileClear").addEventListener("click", (e) => {
     e.preventDefault(); e.stopPropagation();
     fileEl.value = "";
-    fileName.textContent = "Choose subtitle file";
+    clearOnlinePick();
+    fileName.textContent = DEFAULT_FILE_LABEL;
     fileBox.classList.remove("has");
   });
+
+  // ════════════════════════════════════════
+  //   ONLINE SUBTITLE SEARCH (English only)
+  // ════════════════════════════════════════
+  function withTimeout(ms) { return AbortSignal.timeout(ms); }
+
+  async function searchOS(q) {
+    const url = "https://api.opensubtitles.com/api/v1/subtitles?query=" + encodeURIComponent(q) +
+      "&languages=en&order_by=download_count&order_direction=desc";
+    const res = await fetch(url, {
+      headers: { "Api-Key": nextKey(), "Content-Type": "application/json", "X-User-Agent": UA },
+      signal: withTimeout(9000)
+    });
+    if (!res.ok) throw new Error("OpenSubtitles " + res.status);
+    const data = await res.json();
+    return (data.data || []).map((s) => {
+      const a = s.attributes || {};
+      const f = (a.files && a.files[0]) || {};
+      const name = a.release || f.file_name || (a.feature_details && a.feature_details.title) || "Unknown";
+      return { source: "os", name, downloads: a.download_count || 0, fileId: f.file_id || null };
+    }).filter((x) => x.fileId);
+  }
+
+  async function runSearch() {
+    const q = subQuery.value.trim();
+    if (q.length < 2) { toast("Type a movie or show name", "err"); subQuery.focus(); return; }
+
+    subSearchBtn.disabled = true;
+    subSearchBtn.textContent = "...";
+    subResults.innerHTML = "";
+    subStatus.className = "sub-status";
+    subStatus.textContent = "Searching...";
+
+    const [os] = await Promise.allSettled([searchOS(q)]);
+    const list = os.status === "fulfilled" ? os.value : [];
+
+    // de-duplicate identical names across sources
+    const seen = new Set();
+    const uniq = list.filter((x) => {
+      const k = x.name.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+
+    subSearchBtn.disabled = false;
+    subSearchBtn.textContent = "Search";
+
+    if (!uniq.length) {
+      subStatus.className = "sub-status err";
+      subStatus.textContent = (os.status === "rejected")
+        ? "Search failed. Check internet and try again."
+        : "No English subtitles found. Try a different title.";
+      return;
+    }
+    subStatus.textContent = "";
+    renderResults(uniq);
+    openModal(q, uniq.length);
+  }
+
+  function renderResults(items) {
+    subResults.innerHTML = "";
+    items.forEach((it) => {
+      const d = document.createElement("div");
+      d.className = "sub";
+      d.innerHTML = '<div class="n"></div><div class="m"><span class="tag"></span><span class="dl"></span></div>';
+      d.querySelector(".n").textContent = it.name;           // full name, wraps
+      const tag = d.querySelector(".tag");
+      tag.textContent = "OpenSubtitles";
+      tag.classList.add("os");
+      d.querySelector(".dl").textContent = it.downloads ? it.downloads.toLocaleString() + " downloads" : "";
+      d.addEventListener("click", () => pickSubtitle(it, d));
+      subResults.appendChild(d);
+    });
+  }
+
+  // ---- downloaders ----
+  async function downloadOS(it) {
+    const r = await fetch("https://api.opensubtitles.com/api/v1/download", {
+      method: "POST",
+      headers: { "Api-Key": nextKey(), "Content-Type": "application/json", "X-User-Agent": UA },
+      body: JSON.stringify({ file_id: it.fileId }),
+      signal: withTimeout(12000)
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.message || "Download failed (daily quota may be reached)");
+    }
+    const j = await r.json();
+    if (!j.link) throw new Error("No download link returned");
+    const f = await fetch(j.link, { signal: withTimeout(15000) });
+    if (!f.ok) throw new Error("Could not fetch subtitle file");
+    return await f.text();
+  }
+
+  async function pickSubtitle(it, el) {
+    const token = ++pickToken;
+    onlineSrt = "";
+    fileEl.value = "";
+    subResults.querySelectorAll(".sub.picked").forEach((n) => n.classList.remove("picked"));
+    el.classList.add("picked");
+    closeModal();
+    fileName.textContent = "Downloading: " + it.name;
+    fileBox.classList.add("has");
+    try {
+      const text = await downloadOS(it);
+      if (token !== pickToken) return;                      // user picked something else meanwhile
+      if (!text || !text.includes("-->")) throw new Error("File does not look like a subtitle");
+      onlineSrt = text;
+      fileName.textContent = it.name;                       // full name shown
+      toast("Subtitle ready");
+    } catch (err) {
+      if (token !== pickToken) return;
+      onlineSrt = "";
+      el.classList.remove("picked");
+      fileName.textContent = DEFAULT_FILE_LABEL;
+      fileBox.classList.remove("has");
+      toast(err.message || "Could not get that subtitle", "err");
+    }
+  }
+
+  const subModal = $("subModal");
+  function openModal(q, n) {
+    $("subModalSub").textContent = n + " English result" + (n === 1 ? "" : "s") + " for \u201c" + q + "\u201d";
+    subResults.scrollTop = 0;
+    subModal.classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+  function closeModal() {
+    subModal.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+  $("subModalClose").addEventListener("click", closeModal);
+  subModal.addEventListener("click", (e) => { if (e.target === subModal) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+  subSearchBtn.addEventListener("click", runSearch);
+  subQuery.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } });
 
   // ---- recent list ----
   function loadRecent() {
@@ -325,6 +540,9 @@
 
     if (code.length !== 4) { toast("Enter the 4-digit code shown on your TV", "err"); codeEl.focus(); return; }
     if (!validUrl(url)) { toast("Enter a valid link starting with http or https", "err"); urlEl.focus(); return; }
+    if (fileBox.classList.contains("has") && !fileEl.files.length && !onlineSrt) {
+      toast("Subtitle is still downloading, wait a moment", "err"); return;
+    }
     if (!title) title = guessTitle(url);
 
     sendBtn.disabled = true;
@@ -335,6 +553,7 @@
     try {
       let srtText = "";
       if (fileEl.files.length > 0) srtText = await fileEl.files[0].text();
+      else if (onlineSrt) srtText = onlineSrt;
 
       const newRef = push(ref(db, `rooms/${code}/videos`));
       await set(newRef, { title, url, srt: srtText, timestamp: Date.now() });
@@ -344,6 +563,8 @@
       toast("Sent! Check your TV list");
       urlEl.value = "";
       titleEl.value = "";
+      subResults.innerHTML = "";
+      subStatus.textContent = "";
       $("fileClear").click();
     } catch (err) {
       toast("Failed to send. Check internet and try again", "err");
