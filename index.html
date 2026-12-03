@@ -84,8 +84,20 @@
   .ghost:active { background: rgba(255,255,255,0.12); }
   .ghost:disabled { opacity: 0.6; cursor: default; }
 
-  /* YouTube hint under the link box */
-  .yt { display: none; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--accent); }
+  /* ---- YouTube options ---- */
+  .ytbox { display: none; margin-top: 12px; padding: 14px; border-radius: 14px;
+    background: rgba(255,136,0,0.07); border: 1px solid rgba(255,136,0,0.35); }
+  .yt-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .yt-head b { color: var(--accent); flex: none; }
+  .yt-head span { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ytbox label { margin: 14px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border);
+    background: rgba(0,0,0,0.35); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #1a1000; }
+  select.sel { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(0,0,0,0.35); color: var(--text); font-size: 15px; outline: none; }
+  .yt-note { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.4; }
 
   .file {
     display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
@@ -199,7 +211,22 @@
         <input type="url" id="videoUrl" placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false" />
         <button class="ghost" type="button" id="pasteBtn">Paste</button>
       </div>
-      <div class="yt" id="ytHint">YouTube link detected. It will be converted for the TV.</div>
+
+      <!-- shown only for YouTube links -->
+      <div class="ytbox" id="ytBox">
+        <div class="yt-head"><b>YouTube</b><span id="ytState">Loading options...</span></div>
+        <div id="ytOpts" style="display:none">
+          <label>Quality</label>
+          <div class="chips" id="ytQual"></div>
+          <div class="yt-note">Pick a lower quality if your TV's internet is slow. You can also change it later on the TV (Settings).</div>
+          <div id="ytAudioRow">
+            <label>Audio language</label>
+            <select class="sel" id="ytAudio"></select>
+          </div>
+          <label>YouTube subtitles (CC)</label>
+          <select class="sel" id="ytSubs"></select>
+        </div>
+      </div>
     </div>
 
     <div class="field">
@@ -303,7 +330,7 @@
     t.textContent = msg;
     t.className = "toast show " + type;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.className = "toast " + type), 2600);
+    toastTimer = setTimeout(() => (t.className = "toast " + type), 2800);
   }
 
   // ---- code input: digits only ----
@@ -317,7 +344,7 @@
   $("pasteBtn").addEventListener("click", async () => {
     try {
       const text = (await navigator.clipboard.readText()).trim();
-      if (text) { urlEl.value = text; updateYtHint(); toast("Link pasted"); }
+      if (text) { urlEl.value = text; onUrlChange(); toast("Link pasted"); }
       else toast("Clipboard is empty", "err");
     } catch {
       urlEl.focus();
@@ -509,7 +536,7 @@
       d.addEventListener("click", () => {
         urlEl.value = it.url;
         titleEl.value = it.title;
-        updateYtHint();
+        onUrlChange();
         window.scrollTo({ top: 0, behavior: "smooth" });
         toast("Filled from history");
       });
@@ -538,7 +565,8 @@
   }
 
   // ════════════════════════════════════════
-  //   YOUTUBE: turn a YouTube link into real stream links (done here on the phone)
+  //   YOUTUBE: find the real streams (quality, audio languages, subtitles)
+  //   This runs on the phone, then the TV just plays the links.
   // ════════════════════════════════════════
   const PIPED_FALLBACK = [
     "https://pipedapi.kavin.rocks",
@@ -553,20 +581,20 @@
     const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/);
     return m ? m[1] : null;
   }
-  function updateYtHint() {
-    $("ytHint").style.display = ytId(urlEl.value.trim()) ? "block" : "none";
-  }
 
-  function fetchJson(url, ms) {
+  function fetchWithTimeout(url, ms, asJson) {
     return new Promise((resolve, reject) => {
       const ctl = new AbortController();
       const t = setTimeout(() => { ctl.abort(); reject(new Error("timeout")); }, ms);
       fetch(url, { signal: ctl.signal })
-        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return asJson ? r.json() : r.text(); })
         .then((j) => { clearTimeout(t); resolve(j); })
         .catch((e) => { clearTimeout(t); reject(e); });
     });
   }
+  const fetchJson = (url, ms) => fetchWithTimeout(url, ms, true);
+  const fetchText = (url, ms) => fetchWithTimeout(url, ms, false);
+
   function anyOf(promises) {
     return new Promise((resolve, reject) => {
       let failed = 0;
@@ -596,39 +624,91 @@
       .map((x) => x[1].uri.replace(/\/$/, ""));
   }
 
+  // Both parsers return the same shape:
+  // { title, basic, basicQ, videos:[{h,u}], audios:[{n,u,orig}], defAudio, subs:[{n,url,auto,kind}] }
+  function pickPerHeight(list) {
+    const byH = {};
+    list.forEach((s) => {
+      const c = byH[s.h];
+      // prefer 30fps (lighter for a TV), then higher bitrate
+      if (!c || (s.heavy ? 1 : 0) < (c.heavy ? 1 : 0) || ((s.heavy ? 1 : 0) === (c.heavy ? 1 : 0) && s.br > c.br)) byH[s.h] = s;
+    });
+    return Object.keys(byH).map(Number).sort((a, b) => a - b).map((h) => ({ h, u: byH[h].u }));
+  }
+  function defaultAudioIndex(audios) {
+    let i = audios.findIndex((a) => a.orig);
+    if (i < 0) i = audios.findIndex((a) => a.def);
+    return i < 0 ? 0 : i;
+  }
+
   function parsePiped(d) {
     if (!d || d.error) throw new Error("bad response");
     const vs = d.videoStreams || [], as = d.audioStreams || [];
     const isMp4 = (s) => s.format === "MPEG_4" || /mp4/i.test(s.mimeType || "");
-    const muxed = vs.filter((s) => !s.videoOnly && isMp4(s)).sort((a, b) => (b.height || 0) - (a.height || 0));
-    const hd = vs.filter((s) => s.videoOnly && isMp4(s) && (!s.codec || /avc1/i.test(s.codec)) && (s.height || 0) <= 1080)
-      .sort((a, b) => (b.height || 0) - (a.height || 0));
-    let aud = as.filter((s) => s.format === "M4A" || /mp4/i.test(s.mimeType || ""));
-    const orig = aud.filter((s) => !s.audioTrackType || /original/i.test(s.audioTrackType));
-    if (orig.length) aud = orig;
-    aud.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-    if (!muxed.length && !(hd.length && aud.length)) throw new Error("no usable streams");
+
+    const basicList = vs.filter((s) => !s.videoOnly && isMp4(s)).sort((a, b) => (b.height || 0) - (a.height || 0));
+    const videos = pickPerHeight(vs
+      .filter((s) => s.videoOnly && isMp4(s) && (!s.codec || /avc1/i.test(s.codec)) && s.height && s.height <= 1080)
+      .map((s) => ({ h: s.height, u: s.url, br: s.bitrate || 0, heavy: (s.fps || 30) > 30 })));
+
+    // one audio per language track (best bitrate), AAC/M4A only
+    const tracks = {};
+    as.filter((s) => s.format === "M4A" || /mp4/i.test(s.mimeType || "")).forEach((s) => {
+      const key = s.audioTrackId || s.audioTrackLocale || s.audioTrackName || "default";
+      const type = String(s.audioTrackType || "");
+      const name = s.audioTrackName || s.audioTrackLocale || "Default";
+      const orig = /original/i.test(type) || /original/i.test(name);
+      const cur = tracks[key];
+      if (!cur || (s.bitrate || 0) > cur.br) tracks[key] = { n: name, u: s.url, br: s.bitrate || 0, orig: orig || (cur && cur.orig), def: /default|primary/i.test(type) };
+    });
+    const audios = Object.keys(tracks).map((k) => tracks[k]);
+    audios.sort((a, b) => (b.orig ? 1 : 0) - (a.orig ? 1 : 0));   // original first
+
+    const subs = (d.subtitles || []).filter((s) => s.url).map((s) => ({
+      n: (s.name || s.code || "Subtitle") + (s.autoGenerated ? " (auto)" : ""),
+      url: s.url, auto: !!s.autoGenerated, code: s.code || "",
+      kind: /ttml|xml/i.test(s.mimeType || "") ? "ttml" : "vtt"
+    }));
+
+    if (!basicList.length && !(videos.length && audios.length)) throw new Error("no usable streams");
     return {
       title: d.title,
-      basic: muxed[0] && muxed[0].url, basicQ: muxed[0] && muxed[0].height,
-      hd: hd[0] && hd[0].url, hdQ: hd[0] && hd[0].height,
-      audio: aud[0] && aud[0].url
+      basic: basicList[0] && basicList[0].url, basicQ: basicList[0] && basicList[0].height,
+      videos, audios, defAudio: defaultAudioIndex(audios), subs
     };
   }
+
   function parseInvidious(d, base) {
     if (!d || d.error) throw new Error("bad response");
     const abs = (u) => (u && u.charAt(0) === "/") ? base + u : u;
     const q = (s) => parseInt(s.qualityLabel || s.resolution || s.quality, 10) || 0;
     const muxed = (d.formatStreams || []).filter((s) => /mp4/.test(s.type || s.container || "")).sort((a, b) => q(b) - q(a));
     const ad = d.adaptiveFormats || [];
-    const hd = ad.filter((s) => /video\/mp4/.test(s.type || "") && /avc1/.test(s.type || "") && q(s) <= 1080).sort((a, b) => q(b) - q(a));
-    const aud = ad.filter((s) => /audio\/mp4/.test(s.type || "")).sort((a, b) => (parseInt(b.bitrate, 10) || 0) - (parseInt(a.bitrate, 10) || 0));
-    if (!muxed.length && !(hd.length && aud.length)) throw new Error("no usable streams");
+    const videos = pickPerHeight(ad
+      .filter((s) => /video\/mp4/.test(s.type || "") && /avc1/.test(s.type || "") && q(s) && q(s) <= 1080)
+      .map((s) => ({ h: q(s), u: abs(s.url), br: parseInt(s.bitrate, 10) || 0, heavy: /60/.test(s.qualityLabel || "") })));
+
+    const tracks = {};
+    ad.filter((s) => /audio\/mp4/.test(s.type || "")).forEach((s) => {
+      const at = s.audioTrack || {};
+      const key = at.id || "default";
+      const name = at.displayName || "Default";
+      const br = parseInt(s.bitrate, 10) || 0;
+      const cur = tracks[key];
+      if (!cur || br > cur.br) tracks[key] = { n: name, u: abs(s.url), br, orig: /original/i.test(name), def: !!at.audioIsDefault };
+    });
+    const audios = Object.keys(tracks).map((k) => tracks[k]);
+    audios.sort((a, b) => (b.orig ? 1 : 0) - (a.orig ? 1 : 0));
+
+    const subs = (d.captions || []).filter((c) => c.url).map((c) => ({
+      n: c.label || c.language_code || "Subtitle", url: abs(c.url), auto: /auto/i.test(c.label || ""), code: c.language_code || "", kind: "vtt"
+    }));
+
+    if (!muxed.length && !(videos.length && audios.length)) throw new Error("no usable streams");
     return {
       title: d.title,
       basic: muxed[0] && abs(muxed[0].url), basicQ: muxed[0] && q(muxed[0]),
-      hd: hd[0] && abs(hd[0].url), hdQ: hd[0] && q(hd[0]),
-      audio: aud[0] && abs(aud[0].url)
+      videos, audios, defAudio: defaultAudioIndex(audios), subs
     };
   }
 
@@ -639,6 +719,141 @@
     const inv = await invidiousInstances().catch(() => []);
     const invTasks = inv.slice(0, 6).map((base) => () => fetchJson(base + "/api/v1/videos/" + id + "?local=true", 9000).then((d) => parseInvidious(d, base)));
     return await runBatches(invTasks, 3);
+  }
+
+  // ---- YouTube subtitles -> SRT (the TV app reads SRT) ----
+  const p2 = (n) => String(n).padStart(2, "0");
+  function srtTime(sec) {
+    const ms = Math.max(0, Math.round(sec * 1000));
+    return p2(Math.floor(ms / 3600000)) + ":" + p2(Math.floor((ms % 3600000) / 60000)) + ":" + p2(Math.floor((ms % 60000) / 1000)) +
+      "," + String(ms % 1000).padStart(3, "0");
+  }
+  function ttmlTime(t) {
+    t = (t || "").trim();
+    let m = t.match(/^(\d+):(\d+):(\d+(?:\.\d+)?)$/);
+    if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+    m = t.match(/^(\d+(?:\.\d+)?)ms$/); if (m) return +m[1] / 1000;
+    m = t.match(/^(\d+(?:\.\d+)?)s$/); if (m) return +m[1];
+    return parseFloat(t) || 0;
+  }
+  function ttmlToSrt(xml) {
+    const doc = new DOMParser().parseFromString(xml, "text/xml");
+    const out = []; let n = 1;
+    Array.from(doc.getElementsByTagName("p")).forEach((p) => {
+      const b = p.getAttribute("begin"); if (b === null) return;
+      const s = ttmlTime(b);
+      const e = p.getAttribute("end") ? ttmlTime(p.getAttribute("end")) : (p.getAttribute("dur") ? s + ttmlTime(p.getAttribute("dur")) : null);
+      if (e === null) return;
+      let text = "";
+      p.childNodes.forEach((nd) => { text += nd.nodeName.toLowerCase() === "br" ? "\n" : nd.textContent; });
+      text = text.replace(/[ \t]+\n/g, "\n").trim();
+      if (text) out.push((n++) + "\n" + srtTime(s) + " --> " + srtTime(e) + "\n" + text + "\n");
+    });
+    if (!out.length) throw new Error("empty subtitle");
+    return out.join("\n");
+  }
+  function vttToSrt(v) {
+    const fix = (t) => { t = t.trim().split(" ")[0]; if (/^\d+:\d+\.\d+$/.test(t)) t = "00:" + t; return t.replace(".", ","); };
+    const out = []; let n = 1;
+    v.replace(/\r/g, "").split(/\n\n+/).forEach((block) => {
+      const lines = block.split("\n").filter(Boolean);
+      const ti = lines.findIndex((l) => l.includes("-->"));
+      if (ti < 0) return;
+      const parts = lines[ti].split("-->");
+      const text = lines.slice(ti + 1).join("\n").replace(/<[^>]+>/g, "").trim();
+      if (text) out.push((n++) + "\n" + fix(parts[0]) + " --> " + fix(parts[1]) + "\n" + text + "\n");
+    });
+    if (!out.length) throw new Error("empty subtitle");
+    return out.join("\n");
+  }
+  async function fetchYtSubtitle(sub) {
+    const txt = await fetchText(sub.url, 15000);
+    return sub.kind === "ttml" ? ttmlToSrt(txt) : vttToSrt(txt);
+  }
+
+  // ---- YouTube options panel ----
+  const yt = { id: null, data: null, promise: null, failed: false };
+  const ytSel = { q: 0, audio: 0, sub: -1 };
+
+  function startYt(id) {
+    yt.id = id; yt.data = null; yt.failed = false;
+    $("ytBox").style.display = "block";
+    $("ytOpts").style.display = "none";
+    $("ytState").textContent = "Loading options...";
+    const p = resolveYoutube(id).then((d) => {
+      if (yt.id === id) { yt.data = d; renderYtOptions(d); }
+      return d;
+    });
+    yt.promise = p;
+    p.catch(() => { if (yt.id === id) { yt.failed = true; $("ytState").textContent = "Could not load options. Press Send to try again."; } });
+    return p;
+  }
+  function onUrlChange() {
+    const id = ytId(urlEl.value.trim());
+    if (!id) {
+      yt.id = null; yt.data = null; yt.promise = null;
+      $("ytBox").style.display = "none";
+      return;
+    }
+    if (yt.id !== id) startYt(id);
+  }
+
+  function renderYtOptions(d) {
+    $("ytState").textContent = d.title || "Ready";
+    if (d.title) titleEl.placeholder = d.title;
+
+    // quality chips
+    const heights = d.videos.map((v) => v.h);
+    if (!heights.length && d.basicQ) heights.push(d.basicQ);
+    if (!heights.length) heights.push(360);
+    const pref = parseInt(store.get("tvcast_yq", "720"), 10) || 720;
+    const ok = heights.filter((h) => h <= pref);
+    ytSel.q = ok.length ? Math.max.apply(null, ok) : Math.min.apply(null, heights);
+    const chips = $("ytQual");
+    chips.innerHTML = "";
+    heights.forEach((h) => {
+      const c = document.createElement("button");
+      c.type = "button"; c.className = "chip" + (h === ytSel.q ? " on" : ""); c.textContent = h + "p";
+      c.addEventListener("click", () => {
+        ytSel.q = h; store.set("tvcast_yq", String(h));
+        chips.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === c));
+      });
+      chips.appendChild(c);
+    });
+
+    // audio languages
+    const aSel = $("ytAudio");
+    aSel.innerHTML = "";
+    d.audios.forEach((a, i) => {
+      const o = document.createElement("option");
+      o.value = i; o.textContent = a.n + (a.orig && !/original/i.test(a.n) ? " (original)" : "");
+      aSel.appendChild(o);
+    });
+    ytSel.audio = d.defAudio;
+    aSel.value = String(ytSel.audio);
+    aSel.onchange = () => { ytSel.audio = parseInt(aSel.value, 10) || 0; };
+    $("ytAudioRow").style.display = d.audios.length > 1 ? "block" : "none";
+
+    // subtitles
+    const sSel = $("ytSubs");
+    sSel.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "-1"; none.textContent = d.subs.length ? "No subtitles" : "This video has no subtitles";
+    sSel.appendChild(none);
+    d.subs.forEach((s, i) => {
+      const o = document.createElement("option");
+      o.value = i; o.textContent = s.n; sSel.appendChild(o);
+    });
+    // default: English (real captions first, then auto)
+    let def = d.subs.findIndex((s) => /^en/i.test(s.code) && !s.auto);
+    if (def < 0) def = d.subs.findIndex((s) => /^en/i.test(s.code));
+    if (def < 0) def = d.subs.findIndex((s) => /english/i.test(s.n));
+    ytSel.sub = def;
+    sSel.value = String(def);
+    sSel.disabled = !d.subs.length;
+    sSel.onchange = () => { ytSel.sub = parseInt(sSel.value, 10); };
+
+    $("ytOpts").style.display = "block";
   }
 
   // ---- send ----
@@ -667,23 +882,42 @@
 
       const newRef = push(ref(db, `rooms/${code}/videos`));
       let entry = { title, url, srt: srtText, timestamp: Date.now() };
+
       if (vid) {
-        const r = await resolveYoutube(vid);
+        if (yt.id !== vid || yt.failed) startYt(vid);
+        const d = yt.data || await yt.promise;
+
+        // chosen quality (or the closest lower one)
+        const lower = d.videos.filter((v) => v.h <= ytSel.q);
+        const vsel = lower.length ? lower[lower.length - 1] : d.videos[0];
+        const asel = d.audios[ytSel.audio] || d.audios[0];
+        const canSplit = !!(vsel && asel);
+
+        // YouTube captions (a subtitle you picked yourself wins)
+        let ytSrt = "";
+        if (!srtText && ytSel.sub >= 0 && d.subs[ytSel.sub]) {
+          sendText.textContent = "Getting subtitles...";
+          try { ytSrt = await fetchYtSubtitle(d.subs[ytSel.sub]); }
+          catch (e) { toast("YouTube subtitles could not be loaded. Sending without them.", "err"); }
+        }
         sendText.textContent = "Sending...";
-        // Standard = one stream with picture + sound (works on every TV page/app).
-        // HD = separate picture + sound streams (the TV app plays them together).
-        const useHd = !!(r.hd && r.audio && (!r.basic || (r.hdQ || 0) > (r.basicQ || 0)));
+
         entry = {
-          title: title || r.title || "YouTube video",
-          url: r.basic || r.hd,
-          hdUrl: useHd ? r.hd : "",
-          audioUrl: useHd ? r.audio : "",
+          title: title || d.title || "YouTube video",
+          url: d.basic || (vsel && vsel.u) || "",
+          hdUrl: canSplit ? vsel.u : "",
+          audioUrl: canSplit ? asel.u : "",
+          qi: canSplit ? d.videos.indexOf(vsel) : -1,
+          ai: canSplit ? d.audios.indexOf(asel) : -1,
+          qualities: d.videos.map((v) => ({ h: v.h, u: v.u })),
+          audios: d.audios.map((a) => ({ n: a.n, u: a.u })),
           source: "youtube",
           ytId: vid,
-          srt: srtText,
+          srt: srtText || ytSrt,
           timestamp: Date.now()
         };
         title = entry.title;
+        if (!entry.url) throw new Error("no stream");
       }
       await set(newRef, entry);
 
@@ -692,7 +926,8 @@
       toast("Sent! Check your TV list");
       urlEl.value = "";
       titleEl.value = "";
-      updateYtHint();
+      titleEl.placeholder = "Auto from link if empty";
+      onUrlChange();
       subResults.innerHTML = "";
       subStatus.textContent = "";
       $("fileClear").click();
@@ -706,7 +941,7 @@
     }
   }
   sendBtn.addEventListener("click", sendToTV);
-  urlEl.addEventListener("input", updateYtHint);
+  urlEl.addEventListener("input", onUrlChange);
   urlEl.addEventListener("keydown", (e) => { if (e.key === "Enter") sendToTV(); });
 </script>
 </body>
