@@ -84,6 +84,9 @@
   .ghost:active { background: rgba(255,255,255,0.12); }
   .ghost:disabled { opacity: 0.6; cursor: default; }
 
+  /* YouTube hint under the link box */
+  .yt { display: none; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--accent); }
+
   .file {
     display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
     border: 1px dashed rgba(255,255,255,0.22); background: rgba(0,0,0,0.25); cursor: pointer;
@@ -196,6 +199,7 @@
         <input type="url" id="videoUrl" placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false" />
         <button class="ghost" type="button" id="pasteBtn">Paste</button>
       </div>
+      <div class="yt" id="ytHint">YouTube link detected. It will be converted for the TV.</div>
     </div>
 
     <div class="field">
@@ -313,7 +317,7 @@
   $("pasteBtn").addEventListener("click", async () => {
     try {
       const text = (await navigator.clipboard.readText()).trim();
-      if (text) { urlEl.value = text; toast("Link pasted"); }
+      if (text) { urlEl.value = text; updateYtHint(); toast("Link pasted"); }
       else toast("Clipboard is empty", "err");
     } catch {
       urlEl.focus();
@@ -505,6 +509,7 @@
       d.addEventListener("click", () => {
         urlEl.value = it.url;
         titleEl.value = it.title;
+        updateYtHint();
         window.scrollTo({ top: 0, behavior: "smooth" });
         toast("Filled from history");
       });
@@ -532,6 +537,110 @@
     catch { return false; }
   }
 
+  // ════════════════════════════════════════
+  //   YOUTUBE: turn a YouTube link into real stream links (done here on the phone)
+  // ════════════════════════════════════════
+  const PIPED_FALLBACK = [
+    "https://pipedapi.kavin.rocks",
+    "https://pipedapi.adminforge.de",
+    "https://api.piped.private.coffee",
+    "https://pipedapi.leptons.xyz",
+    "https://pipedapi.nosebs.ru",
+    "https://pipedapi.reallyaweso.me"
+  ];
+
+  function ytId(u) {
+    const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  function updateYtHint() {
+    $("ytHint").style.display = ytId(urlEl.value.trim()) ? "block" : "none";
+  }
+
+  function fetchJson(url, ms) {
+    return new Promise((resolve, reject) => {
+      const ctl = new AbortController();
+      const t = setTimeout(() => { ctl.abort(); reject(new Error("timeout")); }, ms);
+      fetch(url, { signal: ctl.signal })
+        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then((j) => { clearTimeout(t); resolve(j); })
+        .catch((e) => { clearTimeout(t); reject(e); });
+    });
+  }
+  function anyOf(promises) {
+    return new Promise((resolve, reject) => {
+      let failed = 0;
+      if (!promises.length) reject(new Error("none"));
+      promises.forEach((p) => p.then(resolve).catch(() => { if (++failed === promises.length) reject(new Error("all failed")); }));
+    });
+  }
+  async function runBatches(tasks, size) {
+    for (let i = 0; i < tasks.length; i += size) {
+      try { return await anyOf(tasks.slice(i, i + size).map((f) => f())); } catch (e) {}
+    }
+    throw new Error("no server worked");
+  }
+
+  async function pipedInstances() {
+    try {
+      const list = await fetchJson("https://piped-instances.kavin.rocks/", 6000);
+      const arr = list.filter((x) => x.api_url)
+        .sort((a, b) => (b.uptime_24h || 0) - (a.uptime_24h || 0))
+        .map((x) => x.api_url.replace(/\/$/, ""));
+      return arr.concat(PIPED_FALLBACK.filter((u) => arr.indexOf(u) < 0));
+    } catch (e) { return PIPED_FALLBACK; }
+  }
+  async function invidiousInstances() {
+    const list = await fetchJson("https://api.invidious.io/instances.json?sort_by=health", 6000);
+    return list.filter((x) => x[1] && x[1].api === true && x[1].type === "https" && x[1].uri)
+      .map((x) => x[1].uri.replace(/\/$/, ""));
+  }
+
+  function parsePiped(d) {
+    if (!d || d.error) throw new Error("bad response");
+    const vs = d.videoStreams || [], as = d.audioStreams || [];
+    const isMp4 = (s) => s.format === "MPEG_4" || /mp4/i.test(s.mimeType || "");
+    const muxed = vs.filter((s) => !s.videoOnly && isMp4(s)).sort((a, b) => (b.height || 0) - (a.height || 0));
+    const hd = vs.filter((s) => s.videoOnly && isMp4(s) && (!s.codec || /avc1/i.test(s.codec)) && (s.height || 0) <= 1080)
+      .sort((a, b) => (b.height || 0) - (a.height || 0));
+    let aud = as.filter((s) => s.format === "M4A" || /mp4/i.test(s.mimeType || ""));
+    const orig = aud.filter((s) => !s.audioTrackType || /original/i.test(s.audioTrackType));
+    if (orig.length) aud = orig;
+    aud.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+    if (!muxed.length && !(hd.length && aud.length)) throw new Error("no usable streams");
+    return {
+      title: d.title,
+      basic: muxed[0] && muxed[0].url, basicQ: muxed[0] && muxed[0].height,
+      hd: hd[0] && hd[0].url, hdQ: hd[0] && hd[0].height,
+      audio: aud[0] && aud[0].url
+    };
+  }
+  function parseInvidious(d, base) {
+    if (!d || d.error) throw new Error("bad response");
+    const abs = (u) => (u && u.charAt(0) === "/") ? base + u : u;
+    const q = (s) => parseInt(s.qualityLabel || s.resolution || s.quality, 10) || 0;
+    const muxed = (d.formatStreams || []).filter((s) => /mp4/.test(s.type || s.container || "")).sort((a, b) => q(b) - q(a));
+    const ad = d.adaptiveFormats || [];
+    const hd = ad.filter((s) => /video\/mp4/.test(s.type || "") && /avc1/.test(s.type || "") && q(s) <= 1080).sort((a, b) => q(b) - q(a));
+    const aud = ad.filter((s) => /audio\/mp4/.test(s.type || "")).sort((a, b) => (parseInt(b.bitrate, 10) || 0) - (parseInt(a.bitrate, 10) || 0));
+    if (!muxed.length && !(hd.length && aud.length)) throw new Error("no usable streams");
+    return {
+      title: d.title,
+      basic: muxed[0] && abs(muxed[0].url), basicQ: muxed[0] && q(muxed[0]),
+      hd: hd[0] && abs(hd[0].url), hdQ: hd[0] && q(hd[0]),
+      audio: aud[0] && abs(aud[0].url)
+    };
+  }
+
+  async function resolveYoutube(id) {
+    const piped = await pipedInstances();
+    const pipedTasks = piped.slice(0, 9).map((api) => () => fetchJson(api + "/streams/" + id, 9000).then(parsePiped));
+    try { return await runBatches(pipedTasks, 4); } catch (e) {}
+    const inv = await invidiousInstances().catch(() => []);
+    const invTasks = inv.slice(0, 6).map((base) => () => fetchJson(base + "/api/v1/videos/" + id + "?local=true", 9000).then((d) => parseInvidious(d, base)));
+    return await runBatches(invTasks, 3);
+  }
+
   // ---- send ----
   async function sendToTV() {
     const code = codeEl.value.trim();
@@ -543,12 +652,13 @@
     if (fileBox.classList.contains("has") && !fileEl.files.length && !onlineSrt) {
       toast("Subtitle is still downloading, wait a moment", "err"); return;
     }
-    if (!title) title = guessTitle(url);
+    const vid = ytId(url);
+    if (!title && !vid) title = guessTitle(url);
 
     sendBtn.disabled = true;
     card.classList.add("loading");
     sendBtn.classList.add("loading");
-    sendText.textContent = "Sending...";
+    sendText.textContent = vid ? "Finding YouTube stream..." : "Sending...";
 
     try {
       let srtText = "";
@@ -556,18 +666,38 @@
       else if (onlineSrt) srtText = onlineSrt;
 
       const newRef = push(ref(db, `rooms/${code}/videos`));
-      await set(newRef, { title, url, srt: srtText, timestamp: Date.now() });
+      let entry = { title, url, srt: srtText, timestamp: Date.now() };
+      if (vid) {
+        const r = await resolveYoutube(vid);
+        sendText.textContent = "Sending...";
+        // Standard = one stream with picture + sound (works on every TV page/app).
+        // HD = separate picture + sound streams (the TV app plays them together).
+        const useHd = !!(r.hd && r.audio && (!r.basic || (r.hdQ || 0) > (r.basicQ || 0)));
+        entry = {
+          title: title || r.title || "YouTube video",
+          url: r.basic || r.hd,
+          hdUrl: useHd ? r.hd : "",
+          audioUrl: useHd ? r.audio : "",
+          source: "youtube",
+          ytId: vid,
+          srt: srtText,
+          timestamp: Date.now()
+        };
+        title = entry.title;
+      }
+      await set(newRef, entry);
 
       store.set("tvcast_code", code);
       addRecent(title, url);
       toast("Sent! Check your TV list");
       urlEl.value = "";
       titleEl.value = "";
+      updateYtHint();
       subResults.innerHTML = "";
       subStatus.textContent = "";
       $("fileClear").click();
     } catch (err) {
-      toast("Failed to send. Check internet and try again", "err");
+      toast(vid ? "Could not get this YouTube video. The free servers may be busy or blocked. Try again later." : "Failed to send. Check internet and try again", "err");
     } finally {
       sendBtn.disabled = false;
       sendBtn.classList.remove("loading");
@@ -576,6 +706,7 @@
     }
   }
   sendBtn.addEventListener("click", sendToTV);
+  urlEl.addEventListener("input", updateYtHint);
   urlEl.addEventListener("keydown", (e) => { if (e.key === "Enter") sendToTV(); });
 </script>
 </body>
